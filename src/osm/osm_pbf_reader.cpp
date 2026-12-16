@@ -1,7 +1,7 @@
 #include <osm_document.hpp>
 
-#include <fileformat.pb.h>
-#include <osmformat.pb.h>
+#include <osm/fileformat.pb.h>
+#include <osm/osmformat.pb.h>
 
 #include <fstream>
 #ifndef _WIN32

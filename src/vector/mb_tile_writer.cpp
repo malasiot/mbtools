@@ -1,5 +1,4 @@
 #include "mb_tile_writer.hpp"
-#include "mesh_tile_writer.hpp"
 
 #include <boost/filesystem.hpp>
 #include <fstream>

@@ -11,7 +11,7 @@
 #include <spatialite.h>
 
 #include "geom_helpers.hpp"
-#include "vector_tile.pb.h"
+#include "osm/vector_tile.pb.h"
 
 struct EncodedVertex {
     int32_t x_, y_ ;

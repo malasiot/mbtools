@@ -37,12 +37,12 @@ namespace Filter {
 
 static int prints(string &out, const string &in, int width, int pad)
 {
-    register int pc = 0, padchar = ' ';
+    int pc = 0, padchar = ' ';
     const char *istr = in.c_str() ;
 
     if (width > 0) {
-        register int len = 0;
-        register const char *ptr;
+        int len = 0;
+        const char *ptr;
         for (ptr = istr; *ptr; ++ptr) ++len;
         if (len >= width) width = 0;
         else width -= len;
@@ -72,9 +72,9 @@ static int prints(string &out, const string &in, int width, int pad)
 static int printi(string &out, int i, int b, int sg, int width, int pad, int letbase)
 {
     char print_buf[PRINT_BUF_LEN];
-    register char *s;
-    register int t, neg = 0, pc = 0;
-    register unsigned int u = i;
+    char *s;
+    int t, neg = 0, pc = 0;
+    unsigned int u = i;
 
     if (i == 0) {
         print_buf[0] = '0';
@@ -123,9 +123,9 @@ static int printd(string &out, double v, int width, int prec, int pad)
 
 string format(const char *format, vector<Literal> &args) {
 
-    register int width, pad;
-    register int pc = 0;
-    register int ac = 0 ;
+    int width, pad;
+    int pc = 0;
+    int ac = 0 ;
     char scr[2];
     string out ;
 

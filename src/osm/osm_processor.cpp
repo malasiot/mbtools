@@ -72,6 +72,7 @@ extern string escape_tag(const string &) ;
 
 void bindActions(const vector<Action> &actions, SQLite::Command &cmd)
 {
+    #if 0
    string kvl ;
 
    for( int i=0 ; i<actions.size() ; i++ )
@@ -86,7 +87,9 @@ void bindActions(const vector<Action> &actions, SQLite::Command &cmd)
 
    if ( kvl.empty() ) cmd.bind(2, SQLite::Nil) ;
    else cmd.bind(2, kvl) ;
+   #endif
 }
+
 
 bool MapFile::addOSMLayerPoints(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
                       const vector<NodeRuleMap > &node_idxs)
@@ -340,7 +343,7 @@ bool MapFile::addOSMLayerPolygons(const OSM::Document &doc, const OSM::Filter::L
 bool MapFile::processOsmFiles(const vector<string> &osmFiles, const ImportConfig &cfg)
 {
     // read files from memory and write to spatialite database
-
+#if 0
     for(int i=0 ; i<osmFiles.size() ; i++ ) {
 
         OSM::Document doc ;
@@ -537,8 +540,10 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const ImportConfig
 
 
         }
+       
     }
 
+     #endif
     return true ;
 
 }

@@ -1,52 +1,75 @@
 #include <fstream>
 
-#include "map_config.hpp"
+#include "osm/map_config.hpp"
 #include "map_file.hpp"
 #include "mb_tile_writer.hpp"
 
-#include <boost/filesystem.hpp>
+#include <cstdint>
+#include <filesystem>
+#include <random>
 
 using namespace std ;
 
+namespace
+{
+std::filesystem::path temporaryDatabasePath()
+{
+    std::random_device random_device;
+    std::mt19937_64 random_engine(random_device());
+    std::uniform_int_distribution<std::uint64_t> distribution;
+    const auto temp_dir = std::filesystem::temp_directory_path();
+
+    std::filesystem::path temp_file;
+    do {
+        temp_file = temp_dir / ("osm2mbtiles-" + std::to_string(distribution(random_engine)) + ".sqlite");
+    } while (std::filesystem::exists(temp_file));
+
+    return temp_file;
+}
+}
+
 void printUsageAndExit()
 {
-    cerr << "Usage: osm2mbtiles --import <config_file> --options <options_file> --out <tileset> <file_name>+" << endl ;
+    cerr << "Usage: osm2mbtiles --config <config_file> --out <tileset> <file_name>+" << endl ;
     exit(1) ;
 }
 
 int main(int argc, char *argv[])
 {
-    string mapFile, mapConfigFile, importConfigFile, tileSet ;
+    string mapFile, configFile, tileSet ;
     vector<string> osmFiles ;
 
     for( int i=1 ; i<argc ; i++ )
     {
         string arg = argv[i] ;
 
-        if ( arg == "--import" ) {
-            if ( i++ == argc ) printUsageAndExit() ;
-            importConfigFile = argv[i] ;
-        }
-        else if ( arg == "--options" ) {
-            if ( i++ == argc ) printUsageAndExit() ;
-            mapConfigFile = argv[i] ;
+        if ( arg == "--config" ) {
+            if ( i + 1 >= argc ) printUsageAndExit() ;
+            configFile = argv[++i] ;
         }
         else if ( arg == "--out" ) {
-            if ( i++ == argc ) printUsageAndExit() ;
-            tileSet = argv[i] ;
+            if ( i + 1 >= argc ) printUsageAndExit() ;
+            tileSet = argv[++i] ;
         }
 
         else
             osmFiles.push_back(argv[i]) ;
     }
 
-    if ( importConfigFile.empty() ||  mapConfigFile.empty() || osmFiles.empty() )
+    if ( configFile.empty() || tileSet.empty() || osmFiles.empty() )
         printUsageAndExit() ;
 
-    boost::filesystem::path tmp_dir = boost::filesystem::temp_directory_path() ;
-    boost::filesystem::path tmp_file = boost::filesystem::unique_path("%%%%%.sqlite");
+    const OsmMapConfig config = OsmMapConfig::loadFromFile(configFile);
+ //   if (!config.settings.has_bbox) {
+ //       cerr << "Configuration is missing required 'settings.bbox'." << endl;
+ //       return 1;
+ //   }
+    if (config.layers.empty()) {
+        cerr << "Configuration must define at least one layer." << endl;
+        return 1;
+    }
 
-    mapFile = ( tmp_dir / tmp_file ).native() ;
+    mapFile = temporaryDatabasePath().string() ;
 
     cout << mapFile << endl ;
     MapFile gfile ;
@@ -56,40 +79,8 @@ int main(int argc, char *argv[])
         exit(1) ;
     }
 
-    ImportConfig icfg ;
-    if ( !icfg.parse(importConfigFile) ) {
-        cerr << "Error parsing OSM import configuration file: " << importConfigFile << endl ;
-        return 0 ;
-    }
 
-    MapConfig mcfg ;
-    if ( !mcfg.parse(mapConfigFile) ) {
-        cerr << "Error parsing map configuration file: " << mapConfigFile << endl ;
-        return 0 ;
-    }
-
-    for( OSM::Filter::LayerDefinition *layer = icfg.layers_ ; layer ; layer = layer->next_)  {
-        if ( ! gfile.createLayerTable(layer->name_, layer->type_, layer->srid_ ) ) {
-            cerr << "Failed to create layer " << layer->name_ << ", skipping" ;
-           continue ;
-        }
-    }
-
-    if ( !gfile.processOsmFiles(osmFiles, icfg) ) {
-        cerr << "Error while creating temporary spatialite database" << endl ;
-        return 0 ;
-    }
-
-    MBTileWriter twriter(tileSet) ;
-
-
-    if ( boost::filesystem::is_directory(tileSet) )
-        twriter.writeTilesFolder(gfile, mcfg) ;
-    else
-        twriter.writeTilesDB(gfile, mcfg) ;
-
-
-//    boost::filesystem::remove(mapFile) ;
+//    std::filesystem::remove(mapFile) ;
 
     return 1 ;
 
