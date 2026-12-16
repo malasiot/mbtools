@@ -1,345 +1,173 @@
 #include "map_file.hpp"
 
 using namespace std ;
-#if 0
-static bool processSetTagActions(const OSM::Filter::Rule *r, OSM::Filter::Context &ctx, OSM::Feature *node)
+using action_map_t = std::vector<const RuleAction * > ;
+    
+static bool processTagActions(const LayerRule *r, const Dictionary &node_tags, std::unordered_map<std::string, std::string> &tags)
 {
-   OSM::Filter::Command *action = r->actions_ ;
-
-   bool cont = false ;
-
-   while ( action )
-   {
-       if ( action->cmd_ ==  OSM::Filter::Command::Add )
-       {
-           node->tags_.add(action->tag_, action->expression_->eval(ctx).toString()) ;
-       }
-       else if ( action->cmd_ == OSM::Filter::Command::Set )
-       {
-           if ( node->tags_.contains(action->tag_) )
-               node->tags_[action->tag_] = action->expression_->eval(ctx).toString() ;
-           else
-               node->tags_.add(action->tag_, action->expression_->eval(ctx).toString()) ;
-       }
-       else if ( action->cmd_ == OSM::Filter::Command::Continue )
-       {
-           cont = true ;
-       }
-       else if ( action->cmd_ == OSM::Filter::Command::Delete )
-       {
-           node->tags_.remove(action->tag_) ;
-       }
-
-       action = action->next_ ;
-
-   }
-
-   return cont ;
-
-}
-
-static bool processStoreActions(const OSM::Filter::Rule *r, OSM::Filter::Context &ctx, OSM::Feature *node, vector<Action> &actions)
-{
-   OSM::Filter::Command *action = r->actions_ ;
-
-   bool cont = false ;
-
-   while ( action )
-   {
-       if ( action->cmd_ == OSM::Filter::Command::Continue )
-       {
-           cont = true ;
-       }
-       else if ( action->cmd_ == OSM::Filter::Command::Store )
-       {
-           Action act ;
-
-           act.key_ = action->tag_ ;
-           act.val_ = action->expression_->eval(ctx) ;
-
-           actions.push_back(act) ;
-       }
-
-       action = action->next_ ;
-
-   }
-
-   return cont ;
-
-}
-
-extern string escape_tag(const string &) ;
-
-void bindActions(const vector<Action> &actions, SQLite::Command &cmd)
-{
-    #if 0
-   string kvl ;
-
-   for( int i=0 ; i<actions.size() ; i++ )
-   {
-       const Action &act = actions[i] ;
-
-       string val = act.val_.toString() ;
-       string key = act.key_ ;
-
-       if ( !val.empty() ) kvl += escape_tag(key) + '@' + escape_tag(val) + ';' ;
-   }
-
-   if ( kvl.empty() ) cmd.bind(2, SQLite::Nil) ;
-   else cmd.bind(2, kvl) ;
-   #endif
-}
-
-
-bool MapFile::addOSMLayerPoints(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                      const vector<NodeRuleMap > &node_idxs)
-{
-   SQLite::Database &db = handle() ;
-
-   SQLite::Session session(&db) ;
-   SQLite::Connection &con = session.handle() ;
-
-   unsigned char *blob;
-   int blob_size;
-
-   if ( layer->type_ != "points" ) return false ;
-
-   SQLite::Transaction trans(con) ;
-
-   string geoCmd = "Transform(?," + layer->srid_ + ")" ;
-   SQLite::Command cmd(con, insertFeatureSQL(layer->name_, geoCmd)) ;
-
-   for(int i=0 ; i<node_idxs.size() ; i++ )
-   {
-       vector<Action> actions ;
-
-       const NodeRuleMap &nr = node_idxs[i] ;
-
-       int node_idx = nr.node_idx_ ;
-       OSM::Node &node = doc.nodes_[node_idx] ;
-
-       OSM::Filter::Context ctx(&node) ;
-
-       for(int j=0 ; j<nr.matched_rules_.size() ; j++ )
-       {
-           const OSM::Filter::Rule *r = nr.matched_rules_[j] ;
-
-           if ( ! processStoreActions(r, ctx, &node, actions) ) break ;
-       }
-
-       cmd.clear() ;
-
-       bindActions(actions, cmd) ;
-
-       gaiaGeomCollPtr geo_pt = gaiaAllocGeomColl();
-
-       geo_pt->Srid = 4326;
-
-       gaiaAddPointToGeomColl (geo_pt, node.lon_, node.lat_);
-
-       gaiaToSpatiaLiteBlobWkb (geo_pt, &blob, &blob_size);
-
-       gaiaFreeGeomColl (geo_pt);
-
-       cmd.bind(1, blob, blob_size) ;
-
-       cmd.exec() ;
-       cmd.clear() ;
-       free(blob);
-
-   }
-
-   trans.commit() ;
-
-   return true ;
-}
-
-
-bool MapFile::addOSMLayerLines(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                     const vector<NodeRuleMap> &way_idxs,
-                     vector<OSM::Way> &chunk_list,
-                     const vector<NodeRuleMap > &rule_map
-                     )
-{
-
-   SQLite::Database &db = handle() ;
-
-   SQLite::Session session(&db) ;
-   SQLite::Connection &con = session.handle() ;
-
-   unsigned char *blob;
-   int blob_size;
-
-   if ( layer->type_ != "lines" ) return false ;
-
-   SQLite::Transaction trans(con) ;
-
-   string geoCmd = "CompressGeometry(Transform(?," + layer->srid_ + "))" ;
-   SQLite::Command cmd(con, insertFeatureSQL(layer->name_, geoCmd)) ;
-
-   for(int i=0 ; i<way_idxs.size() ; i++ )
-   {
-       vector<Action> actions ;
-
-       const NodeRuleMap &nr = way_idxs[i] ;
-
-       int node_idx = nr.node_idx_ ;
-       OSM::Way &way = doc.ways_[node_idx] ;
-
-       OSM::Filter::Context ctx(&way) ;
-
-       for(int j=0 ; j<nr.matched_rules_.size() ; j++ ) {
-           const OSM::Filter::Rule *r = nr.matched_rules_[j] ;
-           if ( ! processStoreActions(r, ctx, &way, actions) ) break ;
-       }
-
-       cmd.clear() ;
-
-       bindActions(actions, cmd) ;
-
-       gaiaGeomCollPtr geo_line = gaiaAllocGeomColl();
-       geo_line->Srid = 4326;
-
-       gaiaLinestringPtr ls = gaiaAddLinestringToGeomColl (geo_line, way.nodes_.size());
-
-       for(int j=0 ; j<way.nodes_.size() ; j++)
-       {
-           const OSM::Node &node = doc.nodes_[way.nodes_[j]] ;
-
-           gaiaSetPoint (ls->Coords, j, node.lon_, node.lat_);
-       }
-
-       gaiaToSpatiaLiteBlobWkb (geo_line, &blob, &blob_size);
-
-       gaiaFreeGeomColl (geo_line);
-
-       cmd.bind(1, blob, blob_size) ;
-
-       cmd.exec() ;
-
-       free(blob) ;
-
-   }
-
-   for( int i=0 ; i<rule_map.size() ; i++ )
-   {
-       vector<Action> actions ;
-
-       const NodeRuleMap &nr = rule_map[i] ;
-
-       OSM::Way &way = chunk_list[i] ;
-
-       OSM::Filter::Context ctx(&way) ;
-
-       for(int j=0 ; j<nr.matched_rules_.size() ; j++ ) {
-           const OSM::Filter::Rule *r = nr.matched_rules_[j] ;
-           if ( ! processStoreActions(r, ctx, &way, actions) ) break ;
-       }
-
-       cmd.clear() ;
-
-       bindActions(actions, cmd) ;
-
-       gaiaGeomCollPtr geo_line = gaiaAllocGeomColl();
-       geo_line->Srid = 4326;
-
-       gaiaLinestringPtr ls = gaiaAddLinestringToGeomColl (geo_line, way.nodes_.size());
-
-       for(int j=0 ; j<way.nodes_.size() ; j++)
-       {
-           const OSM::Node &node = doc.nodes_[way.nodes_[j]] ;
-
-           gaiaSetPoint (ls->Coords, j, node.lon_, node.lat_);
-       }
-
-       gaiaToSpatiaLiteBlobWkb (geo_line, &blob, &blob_size);
-
-       gaiaFreeGeomColl (geo_line);
-
-       cmd.bind(1, blob, blob_size) ;
-
-       cmd.exec() ;
-
-       free(blob) ;
-
-   }
-
-   trans.commit() ;
-
-   return true ;
-}
-
-bool MapFile::addOSMLayerPolygons(const OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                        vector<OSM::Polygon> &polygons, const vector<NodeRuleMap > &poly_idxs)
-{
-   SQLite::Database &db = handle() ;
-
-   SQLite::Session session(&db) ;
-   SQLite::Connection &con = session.handle() ;
-
-   unsigned char *blob;
-   int blob_size;
-
-   if ( layer->type_ != "polygons" ) return false ;
-
-   SQLite::Transaction trans(con) ;
-
-   string geoCmd = "CompressGeometry(Transform(ST_BuildArea(?)," + layer->srid_ + "))" ;
-   SQLite::Command cmd(con, insertFeatureSQL(layer->name_,  geoCmd)) ;
-
-   for( int i=0 ; i< poly_idxs.size() ; i++ )
-   {
-       vector<Action> actions ;
-
-       const NodeRuleMap &nr = poly_idxs[i] ;
-
-       int poly_idx = nr.node_idx_ ;
-       OSM::Polygon &poly = polygons[poly_idx] ;
-
-       OSM::Filter::Context ctx(&poly) ;
-
-       for(int j=0 ; j<nr.matched_rules_.size() ; j++ ) {
-           const OSM::Filter::Rule *r =nr.matched_rules_[j] ;
-           if ( ! processStoreActions(r, ctx, &poly, actions) ) break ;
-       }
-
-       cmd.clear() ;
-
-       bindActions(actions, cmd) ;
-
-       gaiaGeomCollPtr geo_poly = gaiaAllocGeomColl();
-       geo_poly->Srid = 4326;
-
-       for(int j=0 ; j<poly.rings_.size() ; j++)
-       {
-           auto ring = poly.rings_[j] ;
-           gaiaLinestringPtr gpoly = gaiaAddLinestringToGeomColl(geo_poly,ring.nodes_.size());
-
-           for(int k=0 ; k<ring.nodes_.size() ; k++)
-           {
-               auto node = doc.nodes_[ring.nodes_[k]] ;
-
-               gaiaSetPoint (gpoly->Coords, k, node.lon_, node.lat_);
+    const RuleAction &action = r->action ;
+
+    bool cont = false ;
+
+    if ( action.output_tags.empty() && action.geometry_transform.empty() ) return false ;
+
+    for( const auto &tag_actions: action.output_tags ) {
+       
+       if ( tag_actions.is_wildcard ) {
+           for( const auto &tag: node_tags ) {
+                if ( tag.first.compare(0, tag_actions.prefix.size(), tag_actions.prefix) == 0 ) {
+                   tags[tag.first] = tag.second ;
+                }
            }
        }
+       else {
+           if ( node_tags.contains(tag_actions.key) ) {
+               const std::string &target_key = tag_actions.rename.empty() ? tag_actions.key : tag_actions.rename ;
+               tags[target_key] = node_tags.get(tag_actions.key) ;
+           }
+       }
+    }
+    return cont ;
+}
 
-       gaiaToSpatiaLiteBlobWkb (geo_poly, &blob, &blob_size);
 
-       gaiaFreeGeomColl (geo_poly);
+bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer)
+{
+    unsigned char *blob;
+    int blob_size;
 
-       cmd.bind(1, blob, blob_size) ;
+    if ( layer.geometry != "points" ) return false ;
 
-       cmd.exec() ;
+    string geoCmd = "Transform(?,3857)" ;
+    SQLite::Command cmd(con, insertFeatureSQL(layer.name, geoCmd)) ;
 
-       free(blob) ;
-   }
+    gaiaGeomCollPtr geo_pt = gaiaAllocGeomColl();
 
-   trans.commit() ;
+    geo_pt->Srid = 4326;
+
+    gaiaAddPointToGeomColl (geo_pt, node.lon_, node.lat_);
+
+    gaiaToSpatiaLiteBlobWkb (geo_pt, &blob, &blob_size);
+
+    gaiaFreeGeomColl (geo_pt);
+
+    cmd.bind(1, blob, blob_size) ;
+    cmd.bind(2, node.id_) ;
+    cmd.exec() ;
+    cmd.clear() ;
+    free(blob);
+
+    return true ;
+}
+
+bool MapFile::addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Way &way, const LayerConfig &layer) {
+    unsigned char *blob;
+    int blob_size;
+
+    if ( layer.geometry != "lines" ) return false ;
+
+    string geoCmd = "CompressGeometry(Transform(?,3857))" ;
+    SQLite::Command cmd(con, insertFeatureSQL(layer.name, geoCmd)) ;
+
+    gaiaGeomCollPtr geo_line = gaiaAllocGeomColl();
+    geo_line->Srid = 4326;
+
+    gaiaLinestringPtr ls = gaiaAddLinestringToGeomColl (geo_line, way.nodes_.size());
+
+    for(int j=0 ; j<way.nodes_.size() ; j++)  {
+        const OSM::Node &node = doc.nodes_[way.nodes_[j]] ;
+
+        gaiaSetPoint (ls->Coords, j, node.lon_, node.lat_);
+    }
+
+    gaiaToSpatiaLiteBlobWkb (geo_line, &blob, &blob_size);
+
+    gaiaFreeGeomColl (geo_line);
+
+    cmd.bind(1, blob, blob_size) ;
+    cmd.bind(2, osm_id) ;
+
+    cmd.exec() ;
+
+    ::free(blob) ;
+
 
    return true ;
 }
 
-#endif
+bool MapFile::addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer) {
+    unsigned char *blob;
+    int blob_size;
+
+    if ( layer.geometry != "polygons" ) return false ;
+
+   string geoCmd = "CompressGeometry(Transform(ST_BuildArea(?),3857))" ;
+   SQLite::Command cmd(con, insertFeatureSQL(layer.name,  geoCmd)) ;
+
+    gaiaGeomCollPtr geo_poly = gaiaAllocGeomColl();
+    geo_poly->Srid = 4326;
+
+    for(int j=0 ; j<polygon.rings_.size() ; j++)
+    {
+        auto ring = polygon.rings_[j] ;
+        gaiaLinestringPtr gpoly = gaiaAddLinestringToGeomColl(geo_poly,ring.nodes_.size());
+
+        for(int k=0 ; k<ring.nodes_.size() ; k++)
+        {
+            auto node = doc.nodes_[ring.nodes_[k]] ;
+
+            gaiaSetPoint (gpoly->Coords, k, node.lon_, node.lat_);
+        }
+    }
+
+    gaiaToSpatiaLiteBlobWkb (geo_poly, &blob, &blob_size);
+
+    gaiaFreeGeomColl (geo_poly);
+
+    cmd.bind(1, blob, blob_size) ;
+    cmd.bind(2, osm_id) ;
+
+    cmd.exec() ;
+
+    ::free(blob) ;
+
+
+   return true ;
+}
+
+bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer) {
+    unsigned char *blob;
+    int blob_size;
+
+    if (layer.geometry != "points") return false;
+
+    gaiaGeomCollPtr geo_poly = gaiaAllocGeomColl();
+    geo_poly->Srid = 4326;
+
+    for (const auto &ring : polygon.rings_)
+    {
+        gaiaLinestringPtr line = gaiaAddLinestringToGeomColl(geo_poly, static_cast<int>(ring.nodes_.size()));
+
+        for (size_t i = 0; i < ring.nodes_.size(); ++i)
+        {
+            const OSM::Node &node = doc.nodes_[ring.nodes_[i]];
+            gaiaSetPoint(line->Coords, static_cast<int>(i), node.lon_, node.lat_);
+        }
+    }
+
+    gaiaToSpatiaLiteBlobWkb(geo_poly, &blob, &blob_size);
+    gaiaFreeGeomColl(geo_poly);
+
+    const string geoCmd = "Transform(ST_Centroid(ST_BuildArea(?)),3857)";
+    SQLite::Command cmd(con, insertFeatureSQL(layer.name, geoCmd));
+    cmd.bind(1, blob, blob_size);
+    cmd.bind(2, osm_id);
+    cmd.exec();
+    ::free(blob);
+
+    return true;
+}
+
 bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &cfg)
 {
     // read files from memory and write to spatialite database
@@ -356,118 +184,43 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
             continue ;
         }
 
-        for ( const auto &layer: cfg.layers ) {
+        SQLite::Database &db = handle() ;
 
-            if ( layer.geometry == "LineString" ) {
+        for ( const auto &layer: cfg.layers ) {
+  
+            createLayerTable(layer.name, layer.geometry, "3857") ;
+
+            SQLite::Session session(&db) ;
+            SQLite::Connection &con = session.handle() ;
+        
+            SQLite::Transaction trans(con) ;
+
+            std::map<std::string, std::vector<const LayerRule *> > way_action_map ;
+
+            if ( layer.geometry == "lines" ) {
                 for(int k=0 ; k<doc.ways_.size() ; k++ )
                 {
                     auto way = doc.ways_[k] ;
+
+                     // deal with closed ways
+
+                    if ( way.nodes_.front() == way.nodes_.back() )
+                    {
+                        if ( way.tags_.get("area") == "yes" ) continue ;
+                        if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
+                    }
 
                     const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Way);
-                    if (matched_rules.empty())
-                        continue;
-/*
-                    NodeRuleMap nr ;
 
-                    nr.node_idx_ = k ;
+                    if ( matched_rules.empty() ) continue ;
 
-                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &way) ;
-                        nr.matched_rules_.push_back(r) ;
-                    }
+                    way_action_map[way.id_] = matched_rules ;
 
-                    // deal with closed ways
-
-                    if ( way.nodes_.front() == way.nodes_.back() )
-                    {
-                        if ( way.tags_.get("area") == "yes" ) continue ;
-                        if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
-                    }
-
-                    if ( !nr.matched_rules_.empty() ) passFilterWays.push_back(nr) ;
-              */
-                }
-            }
-        }
-    }
-                    
-#if 0
-    for(int i=0 ; i<osmFiles.size() ; i++ ) {
-
-        OSM::Document doc ;
-
-        cout << "Reading file: " << osmFiles[i] << endl ;
-
-        if ( !doc.read(osmFiles[i]) )
-        {
-            cerr << "Error reading from " << osmFiles[i] << endl ;
-            continue ;
-        }
-
-        for( OSM::Filter::LayerDefinition *layer = cfg.layers_ ;
-             layer ; layer = layer->next_ )
-        {
-
-            std::vector<NodeRuleMap> passFilterNodes, passFilterWays, passFilterPoly, passFilterRel ;
-
-            if ( layer->type_ == "points" )
-            {
-                for(int k=0 ; k<doc.nodes_.size() ; k++ )
-                {
-                    auto node = doc.nodes_[k] ;
-
-                    OSM::Filter::Context ctx(&node) ;
-
-                    NodeRuleMap nr ;
-
-                    nr.node_idx_ = k ;
-
-                    for( OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &node) ;
-                        nr.matched_rules_.push_back(r) ;
-                    }
-
-                    if ( !nr.matched_rules_.empty() ) passFilterNodes.push_back(nr) ;
-
+                    addOSMLayerLine(con, doc, way.id_, way, layer) ;
+                
                 }
 
-                addOSMLayerPoints(doc, layer, passFilterNodes) ;
-            }
-            else if ( layer->type_ == "lines" )
-            {
-                for(int k=0 ; k<doc.ways_.size() ; k++ )
-                {
-                    auto way = doc.ways_[k] ;
-
-                    OSM::Filter::Context ctx(&way) ;
-
-                    NodeRuleMap nr ;
-
-                    nr.node_idx_ = k ;
-
-                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &way) ;
-                        nr.matched_rules_.push_back(r) ;
-                    }
-
-                    // deal with closed ways
-
-                    if ( way.nodes_.front() == way.nodes_.back() )
-                    {
-                        if ( way.tags_.get("area") == "yes" ) continue ;
-                        if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
-                    }
-
-                    if ( !nr.matched_rules_.empty() ) passFilterWays.push_back(nr) ;
-                }
-
-                // relations of type route, merge ways into chunks
+                 // relations of type route, merge ways into chunks
 
                 vector<OSM::Way> chunk_list ;
 
@@ -477,77 +230,54 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( relation.tags_.get("type") != "route" ) continue ;
 
-                    OSM::Filter::Context ctx(&relation) ;
+                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Relation);
 
-                    vector<const OSM::Filter::Rule *> matched ;
+                    if ( matched_rules.empty() ) continue ;
 
-                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &relation) ;
-                        matched.push_back(r) ;
-                    }
-
-                    if ( matched.empty() ) continue ;
+                    way_action_map[relation.id_] = matched_rules ;
 
                     vector<OSM::Way> chunks ;
                     if ( !OSM::Document::makeWaysFromRelation(doc, relation, chunks) ) continue ;
 
                     for(int c=0 ; c<chunks.size() ; c++)
                     {
-                        NodeRuleMap nr ;
-
-                        nr.node_idx_ = chunk_list.size() ;
-                        nr.matched_rules_ = matched ;
-
-                        chunk_list.push_back(chunks[i]) ;
-                        passFilterRel.push_back(nr) ;
+                        addOSMLayerLine(con, doc, relation.id_, chunks[c], layer) ;
                     }
+                }
+            } else if ( layer.geometry == "points" ) {
+                for(int k=0 ; k<doc.nodes_.size() ; k++ )
+                {
+                    auto node = doc.nodes_[k] ;
 
+                    const auto matched_rules = layer.matchNode(node.tags_, OsmObjectType::Node);
+
+                    if ( matched_rules.empty() ) continue ;
+
+                    way_action_map[node.id_] = matched_rules ;
+
+                    addOSMLayerPoint(con, node, layer) ;
                 }
 
-                addOSMLayerLines(doc, layer, passFilterWays, chunk_list, passFilterRel) ;
-            }
-            else if ( layer->type_ == "polygons" )
-            {
-                vector<OSM::Polygon> polygons ;
-
-                // first look for multi-polygon relations
+                // multipolgons centroids
 
                 for(int k=0 ; k<doc.relations_.size() ; k++ )
                 {
-                    OSM::Relation &relation = doc.relations_[k] ;
+                    auto relation = doc.relations_[k] ;
 
                     string rel_type = relation.tags_.get("type") ;
                     if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
 
-                    OSM::Filter::Context ctx(&relation) ;
+                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Polygon);
 
-                    vector<const OSM::Filter::Rule *> matched ;
+                    if ( matched_rules.empty() ) continue ;
 
-                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &relation) ;
-                        matched.push_back(r) ;
-                    }
-
-                    if ( matched.empty() ) continue ;
+                    way_action_map[relation.id_] = matched_rules ;
 
                     OSM::Polygon polygon ;
                     if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
 
-                    NodeRuleMap nr ;
-
-                    nr.node_idx_ = polygons.size() ;
-                    nr.matched_rules_ = matched ;
-                    polygons.push_back(polygon) ;
-
-                    passFilterPoly.push_back(nr) ;
-
+                    addOSMLayerPolygonCentroid(con, doc, relation.id_, polygon, layer) ;
                 }
-
-                // check simple polygons
 
                 for(int k=0 ; k<doc.ways_.size() ; k++ )
                 {
@@ -558,20 +288,11 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     if ( way.tags_.contains("highway") ) continue ;
                     if ( way.tags_.contains("barrier") ) continue ;
 
-                    OSM::Filter::Context ctx(&way) ;
+                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Polygon);
 
-                    NodeRuleMap nr ;
+                    if ( matched_rules.empty() ) continue ;
 
-                    nr.node_idx_ = polygons.size()  ;
-
-                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
-                    {
-                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
-                        processSetTagActions(r, ctx, &way) ;
-                        nr.matched_rules_.push_back(r) ;
-                    }
-
-                    if ( nr.matched_rules_.empty() ) continue ;
+                    way_action_map[way.id_] = matched_rules ;
 
                     OSM::Polygon poly ;
 
@@ -579,21 +300,61 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     ring.nodes_.insert(ring.nodes_.end(), way.nodes_.begin(), way.nodes_.end()) ;
                     poly.rings_.push_back(ring) ;
                     poly.tags_ = way.tags_ ;
-                    polygons.push_back(poly) ;
-                    passFilterPoly.push_back(nr) ;
+                  
+                    addOSMLayerPolygonCentroid(con, doc, way.id_, poly, layer) ;
+                }
+            } else if ( layer.geometry == "polygons" ) {
+                for(int k=0 ; k<doc.relations_.size() ; k++ )
+                {
+                    auto relation = doc.relations_[k] ;
 
+                    string rel_type = relation.tags_.get("type") ;
+                    if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
+
+                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Polygon);
+
+                    if ( matched_rules.empty() ) continue ;
+
+                    way_action_map[relation.id_] = matched_rules ;
+
+                    OSM::Polygon polygon ;
+                    if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
+
+                    addOSMLayerPolygon(con, doc, relation.id_, polygon, layer) ;
                 }
 
-                addOSMLayerPolygons(doc, layer, polygons, passFilterPoly) ;
+                for(int k=0 ; k<doc.ways_.size() ; k++ )
+                {
+                    auto way = doc.ways_[k] ;
+
+                    if ( way.nodes_.front() != way.nodes_.back() ) continue ;
+                    if ( way.tags_.get("area") == "no" ) continue ;
+                    if ( way.tags_.contains("highway") ) continue ;
+                    if ( way.tags_.contains("barrier") ) continue ;
+
+                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Polygon);
+
+                    if ( matched_rules.empty() ) continue ;
+
+                    way_action_map[way.id_] = matched_rules ;
+
+                    OSM::Polygon poly ;
+
+                    OSM::Ring ring ;
+                    ring.nodes_.insert(ring.nodes_.end(), way.nodes_.begin(), way.nodes_.end()) ;
+                    poly.rings_.push_back(ring) ;
+                    poly.tags_ = way.tags_ ;
+                  
+                    addOSMLayerPolygon(con, doc, way.id_, poly, layer) ;
+                }
             }
 
-
-
+            trans.commit() ;
         }
-       
-    }
 
-#endif
+        
+    }
+                    
     return true ;
 
 }

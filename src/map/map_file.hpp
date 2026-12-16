@@ -43,6 +43,12 @@ public:
     bool queryTile(const OsmMapConfig &cfg, VectorTileWriter &tile) const ;
 
 private:
+
+bool addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer) ;
+bool addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Way &way, const LayerConfig &layer);
+bool addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer);
+bool addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer);
+
 /*
     bool addOSMLayerPoints(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
                            const vector<NodeRuleMap > &node_idxs) ;

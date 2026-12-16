@@ -79,6 +79,6 @@ else()
 	message(FATAL_ERROR "yaml-cpp was found but did not define a supported target")
 endif()
 
-TARGET_LINK_LIBRARIES(osm2mbtiles protobuf::libprotobuf ${YAML_CPP_TARGET} ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
+TARGET_LINK_LIBRARIES(osm2mbtiles ${PROTOBUF_TARGET} ${YAML_CPP_TARGET} ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
 
 INSTALL(TARGETS osm2mbtiles DESTINATION bin  )

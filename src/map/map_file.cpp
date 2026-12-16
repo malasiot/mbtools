@@ -104,7 +104,7 @@ bool MapFile::createLayerTable(const std::string &layerName, const string &layer
         string sql ;
 
         sql = "CREATE TABLE ";
-        sql +=  layerName + "(gid INTEGER PRIMARY KEY AUTOINCREMENT, tags TEXT)" ;
+        sql +=  layerName + "(osm_id TEXT NOT NULL)" ;
 
         SQLite::Command(con, sql).exec() ;
 
@@ -144,7 +144,7 @@ string MapFile::insertFeatureSQL(const string &layerName, const string &geomCmd 
     sql = "INSERT INTO " ;
     sql += layerName ;
     sql += "(" + geom_column_name_ ;
-    sql += ",tags" ;
+    sql += ",osm_id" ;
 
     sql += ") VALUES (" + geomCmd + ",?)";
     return sql ;

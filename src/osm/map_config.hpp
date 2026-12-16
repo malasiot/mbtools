@@ -30,6 +30,7 @@ enum class FilterOp {
 enum class OsmObjectType {
     Node,
     Way,
+    Polygon,
     Relation,
     Area
 };
