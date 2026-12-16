@@ -8,8 +8,8 @@ class MBTileWriter {
 public:
     MBTileWriter(const std::string &fileName) ;
 
-    bool writeTilesDB(const MapFile &map, MapConfig &cfg) ;
-    bool writeTilesFolder(const MapFile &map, MapConfig &cfg) ;
+    bool writeTilesDB(const MapFile &map, OsmMapConfig &cfg) ;
+    bool writeTilesFolder(const MapFile &map, OsmMapConfig &cfg) ;
 
     bool writeMetaData(const std::string &name, const std::string &val);
 

@@ -49,7 +49,7 @@ bool MBTileWriter::writeMetaData(const std::string &name, const std::string &val
 }
 
 
-bool MBTileWriter::writeTilesDB(const MapFile &map, MapConfig &cfg)
+bool MBTileWriter::writeTilesDB(const MapFile &map, OsmMapConfig &cfg)
 {
     assert(db_) ;
 
@@ -109,7 +109,7 @@ bool MBTileWriter::writeTilesDB(const MapFile &map, MapConfig &cfg)
     }
 }
 
-bool MBTileWriter::writeTilesFolder(const MapFile &map, MapConfig &cfg)
+bool MBTileWriter::writeTilesFolder(const MapFile &map, OsmMapConfig &cfg)
 {
     for( uint32_t z = cfg.minz_ ; z <= cfg.maxz_ ; z++ )
     {

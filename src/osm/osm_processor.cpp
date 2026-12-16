@@ -1,7 +1,7 @@
 #include "map_file.hpp"
 
 using namespace std ;
-
+#if 0
 static bool processSetTagActions(const OSM::Filter::Rule *r, OSM::Filter::Context &ctx, OSM::Feature *node)
 {
    OSM::Filter::Command *action = r->actions_ ;
@@ -339,10 +339,60 @@ bool MapFile::addOSMLayerPolygons(const OSM::Document &doc, const OSM::Filter::L
    return true ;
 }
 
-
-bool MapFile::processOsmFiles(const vector<string> &osmFiles, const ImportConfig &cfg)
+#endif
+bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &cfg)
 {
     // read files from memory and write to spatialite database
+
+     for(int i=0 ; i<osmFiles.size() ; i++ ) {
+
+        OSM::Document doc ;
+
+        cout << "Reading file: " << osmFiles[i] << endl ;
+
+        if ( !doc.read(osmFiles[i]) )
+        {
+            cerr << "Error reading from " << osmFiles[i] << endl ;
+            continue ;
+        }
+
+        for ( const auto &layer: cfg.layers ) {
+
+            if ( layer.geometry == "LineString" ) {
+                for(int k=0 ; k<doc.ways_.size() ; k++ )
+                {
+                    auto way = doc.ways_[k] ;
+
+                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Way);
+                    if (matched_rules.empty())
+                        continue;
+/*
+                    NodeRuleMap nr ;
+
+                    nr.node_idx_ = k ;
+
+                    for( const OSM::Filter::Rule *r = layer->rules_ ; r ; r = r->next_ )
+                    {
+                        if ( r->node_ && !r->node_->eval(ctx).toBoolean() ) continue ;
+                        processSetTagActions(r, ctx, &way) ;
+                        nr.matched_rules_.push_back(r) ;
+                    }
+
+                    // deal with closed ways
+
+                    if ( way.nodes_.front() == way.nodes_.back() )
+                    {
+                        if ( way.tags_.get("area") == "yes" ) continue ;
+                        if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
+                    }
+
+                    if ( !nr.matched_rules_.empty() ) passFilterWays.push_back(nr) ;
+              */
+                }
+            }
+        }
+    }
+                    
 #if 0
     for(int i=0 ; i<osmFiles.size() ; i++ ) {
 
@@ -543,7 +593,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const ImportConfig
        
     }
 
-     #endif
+#endif
     return true ;
 
 }

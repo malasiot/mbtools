@@ -229,7 +229,7 @@ string MapFile::serializeTags(const Dictionary &tags)
 }
 
 
-bool MapFile::queryTile(const MapConfig &cfg, VectorTileWriter &tile) const
+bool MapFile::queryTile(const OsmMapConfig &cfg, VectorTileWriter &tile) const
 {
     SQLite::Session session(db_) ;
     SQLite::Connection &con = session.handle() ;

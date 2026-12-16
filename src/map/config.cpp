@@ -1,4 +1,4 @@
-#include "map_config.hpp"
+#include "config.hpp"
 
 #include <boost/algorithm/string.hpp>
 #include <boost/regex.hpp>
@@ -17,7 +17,7 @@
 
 using namespace std ;
 
-bool MapConfig::parse(const string &fileName)
+bool OsmMapConfig::parse(const string &fileName)
 {
     ifstream strm(fileName.c_str()) ;
 

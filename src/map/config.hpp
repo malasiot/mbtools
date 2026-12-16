@@ -37,8 +37,8 @@ struct Layer {
 };
 
 
-struct MapConfig {
-    MapConfig(): minz_(10), maxz_(16), has_bbox_(false) {}
+struct OsmMapConfig {
+    OsmMapConfig(): minz_(10), maxz_(16), has_bbox_(false) {}
 
     std::vector<Layer> layers_ ;
     BBox bbox_ ;

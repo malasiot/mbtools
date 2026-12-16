@@ -15,13 +15,17 @@ SET ( OSM2MBTILES_SOURCES
 
 	${SRC_ROOT}/map/map_file.cpp
 	${SRC_ROOT}/map/geom_helpers.cpp
-	${SRC_ROOT}/map/map_config.cpp
+	${SRC_ROOT}/map/config.cpp
 
 	${SRC_ROOT}/util/dictionary.cpp
 	${SRC_ROOT}/util/xml_reader.cpp
 	${SRC_ROOT}/util/database.cpp
 	${SRC_ROOT}/util/zfstream.cpp
 	${SRC_ROOT}/util/base64.cpp
+	${SRC_ROOT}/util/json_reader.cpp
+	${SRC_ROOT}/util/json_tokenizer.cpp
+	${SRC_ROOT}/util/variant.cpp
+	${SRC_ROOT}/util/config.cpp
 
 	${SRC_ROOT}/vector/vector_tile_writer.hpp
 	${SRC_ROOT}/vector/mb_tile_writer.hpp
@@ -32,7 +36,7 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/osm/osm_document.hpp
 #	${SRC_ROOT}/osm/osm_rule_parser.hpp
 
-	${SRC_ROOT}/map/map_config.hpp
+	${SRC_ROOT}/map/config.hpp
 	${SRC_ROOT}/map/map_file.hpp
 	${SRC_ROOT}/map/geom_helpers.hpp
 
@@ -41,6 +45,7 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/util/database.hpp
 	${SRC_ROOT}/util/zfstream.hpp
 	${SRC_ROOT}/util/base64.hpp
+	${SRC_ROOT}/util/variant.hpp
 )
 
 PROTOBUF_GENERATE_CPP(OSM_PROTO_SOURCES OSM_PROTO_HEADERS ${SRC_ROOT}/protobuf/osmformat.proto ${SRC_ROOT}/protobuf/fileformat.proto)
@@ -62,6 +67,18 @@ LIST(APPEND OSM2MBTILES_SOURCES
 
 ADD_EXECUTABLE(osm2mbtiles ${OSM2MBTILES_SOURCES})
 
-TARGET_LINK_LIBRARIES(osm2mbtiles protobuf::libprotobuf yaml-cpp::yaml-cpp ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+	target_compile_options(osm2mbtiles PRIVATE "$<$<CONFIG:Debug>:-fstandalone-debug>")
+endif()
+
+if(TARGET yaml-cpp::yaml-cpp)
+	set(YAML_CPP_TARGET yaml-cpp::yaml-cpp)
+elseif(TARGET yaml-cpp)
+	set(YAML_CPP_TARGET yaml-cpp)
+else()
+	message(FATAL_ERROR "yaml-cpp was found but did not define a supported target")
+endif()
+
+TARGET_LINK_LIBRARIES(osm2mbtiles protobuf::libprotobuf ${YAML_CPP_TARGET} ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
 
 INSTALL(TARGETS osm2mbtiles DESTINATION bin  )

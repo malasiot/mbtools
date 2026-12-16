@@ -59,11 +59,20 @@ int main(int argc, char *argv[])
     if ( configFile.empty() || tileSet.empty() || osmFiles.empty() )
         printUsageAndExit() ;
 
-    const OsmMapConfig config = OsmMapConfig::loadFromFile(configFile);
- //   if (!config.settings.has_bbox) {
- //       cerr << "Configuration is missing required 'settings.bbox'." << endl;
- //       return 1;
- //   }
+    MapConfig config;
+    
+    try {
+        config = MapConfig::loadFromFile(configFile);
+    } catch (const std::runtime_error &e) {
+        cerr << "Failed to load MapConfig from file: " << configFile << ". Error: " << e.what() << endl;
+        return 1;
+    }
+ 
+    if (!config.settings.bbox.has_value()) {
+        cerr << "Configuration is missing required 'settings.bbox'." << endl;
+        return 1;
+    }
+
     if (config.layers.empty()) {
         cerr << "Configuration must define at least one layer." << endl;
         return 1;
@@ -78,6 +87,8 @@ int main(int argc, char *argv[])
         cerr << "can't open map file: " << mapFile << endl ;
         exit(1) ;
     }
+
+    gfile.processOsmFiles(osmFiles, config) ;
 
 
 //    std::filesystem::remove(mapFile) ;

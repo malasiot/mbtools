@@ -3,15 +3,13 @@
     "configurations": [
         {
             "name": "Debug osm2mbtiles",
-            "type": "cppdbg",
+            "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/build/src/osm/osm2mbtiles",
-            "args": ["--config", "data/test.yaml", "--out", "data/tiles.mbtiles", "data/test.pbf"],
-            "stopAtEntry": false,
+            "args": ["--config", "data/test.config", "--out", "data/tiles.mbtiles", "data/clipped.pbf"],
+            "stopOnEntry": false,
             "cwd": "${workspaceFolder}",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "lldb"
+            "terminal": "integrated"
         }
     ]
 }

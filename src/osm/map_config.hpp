@@ -2,17 +2,17 @@
 
 #include <yaml-cpp/yaml.h>
 #include "geom_helpers.hpp"
+#include "variant.hpp"
 
 #include <string>
 #include <vector>
-#include <unordered_map>
 #include <unordered_set>
 #include <variant>
 #include <regex>
 #include <utility>
+#include <optional>
 
-// Represents the OSM tags of a single Node, Way, or Relation
-using OsmTags = std::unordered_map<std::string, std::string>;
+#include "dictionary.hpp"
 
 // ==========================================
 // 1. Filter AST (Abstract Syntax Tree)
@@ -43,26 +43,26 @@ struct OsmTypeCondition {
 
 
 struct TagCondition {
-    std::string key;
-    std::regex key_regex;
-    bool is_key_regex = false;
+    std::variant<std::string, std::regex> key;
 
     FilterOp op = FilterOp::Exists;
-    std::string single_val;
-    std::unordered_set<std::string> list_vals;
-    bool bool_val = false;
-    std::regex regex_val;
+    std::variant<bool, std::string, std::unordered_set<std::string>, std::regex> value = false;
 
     bool matchValue(const std::string& val) const;
-    bool evaluate(const OsmTags& tags) const;
+    bool evaluate(const Dictionary& tags) const;
 };
 
 enum class LogicOp { All, Any, None };
 
-struct FilterNode {
-    std::variant<TagCondition, OsmTypeCondition, std::pair<LogicOp, std::vector<FilterNode>>> node;
+struct LogicCondition {
+    LogicOp op;
+    std::vector<struct FilterNode> children;
+};
 
-     bool evaluate(const OsmTags& tags, OsmObjectType obj_type) const;
+struct FilterNode {
+    std::variant<TagCondition, OsmTypeCondition, LogicCondition> node;
+
+     bool evaluate(const Dictionary& tags, OsmObjectType obj_type) const;
 };
 
 // ==========================================
@@ -93,38 +93,44 @@ struct LayerRule {
 
 struct LayerConfig {
     std::string name;
-    std::unordered_set<std::string> geometry_types; // "Point", "LineString", "Polygon"
+    std::string geometry; // "Point", "LineString", "Polygon"
     std::vector<LayerRule> rules;
+
+    std::vector<const LayerRule*> matchNode(const Dictionary& tags, OsmObjectType obj_type) const;
 };
 
-struct GlobalSettings {
-    int min_zoom = 0;
-    int max_zoom = 14;
-    std::string tile_format = "mvt";
-    int buffer = 64;
-    std::string name;
-    std::string description;
-    std::string attribution;
-    std::optional<BBox> bbox;
-};
+
 
 // ==========================================
 // 3. Main MapConfig Class
 // ==========================================
 
-class OsmMapConfig {
+class MapConfig {
 public:
+
+    struct GlobalSettings {
+        int min_zoom = 0;
+        int max_zoom = 14;
+        std::string tile_format = "mvt";
+        int buffer = 64;
+        std::string name;
+        std::string description;
+        std::string attribution;
+        std::optional<BBox> bbox;
+    };
+
     GlobalSettings settings;
     std::vector<LayerConfig> layers;
 
-    static OsmMapConfig loadFromFile(const std::string& filepath);
+    static MapConfig loadFromFile(const std::string& filepath);
+    
 
     // Extracts and renames only the OSM tags valid for the given zoom level
-    OsmTags extractOutputTags(const OsmTags& osm_tags, const RuleAction& action, int zoom) const;
+    Dictionary extractOutputTags(const Dictionary& osm_tags, const RuleAction& action, int zoom) const;
 
 private:
-    static LayerConfig parseLayer(const YAML::Node& node, const GlobalSettings& defaults);
-    static LayerRule parseRule(const YAML::Node& node, const GlobalSettings& defaults);
-    static FilterNode parseFilterNode(const YAML::Node& node);
-    static RuleAction parseAction(const YAML::Node& node, const GlobalSettings& defaults);
+    static LayerConfig parseLayer(const Variant& node, const GlobalSettings& defaults);
+    static LayerRule parseRule(const Variant& node, const GlobalSettings& defaults);
+    static FilterNode parseFilterNode(const Variant& node);
+    static RuleAction parseAction(const Variant& node, const GlobalSettings& defaults);
 };
