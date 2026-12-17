@@ -56,6 +56,8 @@ public:
 
     bool generateMBTiles(const string &tileSet, const MapConfig &cfg,
                          const layer_map_t &layer_map) const;
+    bool generatePMTiles(const string &tileSet, const MapConfig &cfg,
+                         const layer_map_t &layer_map) const;
 
     bool queryTile(const MapConfig &cfg, const layer_map_t &layer_map, VectorTileWriter &tile) const ;
 

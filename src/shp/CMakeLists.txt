@@ -3,6 +3,7 @@ PROTOBUF_GENERATE_CPP(VT_PROTO_SOURCES VT_PROTO_HEADERS ${SRC_ROOT}/protobuf/vec
 
 SET ( SHP2MBTILES_SOURCES
 	${SRC_ROOT}/vector/mb_tile_writer.cpp
+	${SRC_ROOT}/vector/pm_tile_writer.cpp
 	${SRC_ROOT}/vector/vector_tile_writer.cpp
 
 	${SRC_ROOT}/map/map_config.cpp
@@ -17,6 +18,7 @@ SET ( SHP2MBTILES_SOURCES
 
 	${SRC_ROOT}/vector/vector_tile_writer.hpp
 	${SRC_ROOT}/vector/mb_tile_writer.hpp
+	${SRC_ROOT}/vector/pm_tile_writer.hpp
 
 	${SRC_ROOT}/map/map_config.hpp
 	${SRC_ROOT}/map/geom_helpers.hpp

@@ -11,6 +11,7 @@
 #include <regex>
 #include <utility>
 #include <optional>
+#include <memory>
 
 #include "dictionary.hpp"
 
@@ -70,19 +71,20 @@ struct FilterNode {
 // 2. Output Tag, Action, Rule, Layer & Settings
 // ==========================================
 
+class CompiledTagValue;
+
 struct OutputTagRule {
-    std::string key;        // Exact key ("highway") or prefix wildcard ("name:*")
-    std::string rename;     // Optional target key name (ignored if wildcard)
+    std::string key;      
+    std::string value;
+    std::shared_ptr<const CompiledTagValue> computed_value;
     int min_zoom = 0;
     int max_zoom = 14;
-    bool is_wildcard = false;
-    std::string prefix;
 };
 
 struct RuleAction {
     int min_zoom = 14;      // Auto-derived from min of output_tags (or overridden)
     int max_zoom = 0;       // Auto-derived from max of output_tags (or overridden)
-    std::string geometry_transform;
+
     std::vector<OutputTagRule> output_tags;
 };
 
@@ -98,6 +100,18 @@ struct LayerConfig {
     std::vector<LayerRule> rules;
 
     std::vector<const LayerRule*> matchNode(const Dictionary& tags, OsmObjectType obj_type) const;
+
+    std::pair<int, int> getZoomRange() const {
+        int min_zoom = 100;
+        int max_zoom = 0;
+        for (const auto& rule : rules) {
+            min_zoom = std::min(min_zoom, rule.action.min_zoom);
+            max_zoom = std::max(max_zoom, rule.action.max_zoom);
+        }
+         
+        return {min_zoom, max_zoom};
+    }
+
 };
 
 

@@ -6,7 +6,7 @@
             "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/build/src/osm/osm2mbtiles",
-            "args": ["--config", "data/test.config", "--out", "data/tiles.mbtiles", "data/clipped.pbf"],
+            "args": ["--config", "data/test.config", "--out", "data/map.pmtiles", "data/clipped.pbf"],
             "stopOnEntry": false,
             "cwd": "${workspaceFolder}",
             "terminal": "integrated"

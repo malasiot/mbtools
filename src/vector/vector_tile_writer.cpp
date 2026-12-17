@@ -5,6 +5,17 @@
 #include <iostream>
 
 using namespace std ;
+
+namespace {
+
+uint32_t zigzagEncode(int value)
+{
+    const uint32_t encoded = static_cast<uint32_t>(value);
+    return (encoded << 1) ^ static_cast<uint32_t>(-(value < 0));
+}
+
+}
+
 void VectorTileWriter::beginLayer(const std::string &name)
 {
     current_layer_ = tile_msg_.add_layers() ;
@@ -91,7 +102,7 @@ void VectorTileWriter::encodePointGeometry(const gaiaGeomCollPtr &geom, const Di
     addGeomCmd(1, count) ;
 
     for( gaiaPointPtr p = geom->FirstPoint ; p != NULL ; p = p->Next ) {
-        tile_coords(geom->FirstPoint->X, geom->FirstPoint->Y, cx, cy) ;
+        tile_coords(p->X, p->Y, cx, cy) ;
         addPoint(cx, cy) ;
     }
 
@@ -100,8 +111,8 @@ void VectorTileWriter::encodePointGeometry(const gaiaGeomCollPtr &geom, const Di
 
 void VectorTileWriter::addPoint(int x, int y) {
     assert(current_feature_) ;
-    current_feature_->add_geometry((x << 1) ^ (x  >> 31));
-    current_feature_->add_geometry((y << 1) ^ (y  >> 31));
+    current_feature_->add_geometry(zigzagEncode(x));
+    current_feature_->add_geometry(zigzagEncode(y));
 }
 
 void VectorTileWriter::addGeomCmd(uint32_t cmd, uint32_t count) {

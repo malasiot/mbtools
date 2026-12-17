@@ -125,6 +125,16 @@ Each item in `output_tags` can be written in **shorthand** or **object** form:
 | `min_zoom` | `integer` | No | `settings.min_zoom` | First zoom level at which this tag is included. |
 | `max_zoom` | `integer` | No | `settings.max_zoom` | Last zoom level at which this tag is included. |
 
+Tag values may contain ExprTk expressions wrapped in `@{...}`. The expression must produce a string; numeric-only expressions and `switch` statements as the result are not supported. Use string-valued ternaries for branching. `tag('key')` returns the source tag as a string, `num('key')` reads a numeric source tag for calculations and conditions, and `has('key')` tests whether a source tag exists. A missing `tag()` or `num()` lookup is an error unless the expression checks it with `has()`.
+
+```yaml
+tags:
+  - key: "road_label"
+    value: "@{has('name') ? tag('name') + ' road' : 'unnamed'}"
+  - key: "height_class"
+    value: "@{has('height') ? (num('height') > 10 ? 'tall' : 'short') : 'unknown'}"
+```
+
 ---
 
 ## 7. Complete Annotated Example

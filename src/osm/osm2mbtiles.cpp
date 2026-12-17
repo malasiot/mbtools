@@ -90,7 +90,8 @@ int main(int argc, char *argv[])
 
     layer_map_t layer_map ;
     gfile.processOsmFiles(osmFiles, config, layer_map) ;
-    gfile.generateMBTiles(tileSet, config, layer_map) ;
+    //gfile.generateMBTiles(tileSet, config, layer_map) ;
+    gfile.generatePMTiles(tileSet, config, layer_map) ;
 
 
 //    std::filesystem::remove(mapFile) ;

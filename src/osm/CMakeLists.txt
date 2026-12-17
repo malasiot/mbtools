@@ -1,9 +1,11 @@
 SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/vector/mb_tile_writer.cpp
+	${SRC_ROOT}/vector/pm_tile_writer.cpp
 	${SRC_ROOT}/vector/vector_tile_writer.cpp
 
 	${SRC_ROOT}/osm/osm2mbtiles.cpp
 	${SRC_ROOT}/osm/map_config.cpp
+	${SRC_ROOT}/3rdparty/exprtk/exprtk.hpp
 
 #	${SRC_ROOT}/osm/import_config.cpp
 #	${SRC_ROOT}/osm/osm_rule_parser.cpp
@@ -29,6 +31,7 @@ SET ( OSM2MBTILES_SOURCES
 
 	${SRC_ROOT}/vector/vector_tile_writer.hpp
 	${SRC_ROOT}/vector/mb_tile_writer.hpp
+	${SRC_ROOT}/vector/pm_tile_writer.hpp
 
 	${SRC_ROOT}/osm/map_config.hpp
 #	${SRC_ROOT}/osm/import_config.hpp

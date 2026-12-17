@@ -7,6 +7,7 @@
 #include <boost/filesystem.hpp>
 #include <boost/tokenizer.hpp>
 #include "mb_tile_writer.hpp"
+#include "pm_tile_writer.hpp"
 
 using namespace std;
 
@@ -223,7 +224,7 @@ bool MapFile::queryTags(const string &osm_id, const feature_map_t &feature_map,
         }
     }
 
-    return found;
+    return !tags.empty() ;
 }
 
 string escape_tag(const string &src) {
@@ -255,13 +256,19 @@ string MapFile::serializeTags(const Dictionary &tags)
 
 bool MapFile::generateMBTiles(const string &tileSet, const MapConfig &cfg, const layer_map_t &layer_map) const
 {
-
-
     MBTileWriter writer(tileSet);
- //   if (boost::filesystem::is_directory(tileSet)) {
- //       return writer.writeTilesFolder(*this, config);
-  //  }
-    return writer.writeTilesDB(*this, layer_map, cfg);
+    if (boost::filesystem::is_directory(tileSet)) {
+       return writer.writeTilesFolder(*this, layer_map, cfg);
+    } else {     
+        return writer.writeTilesDB(*this, layer_map, cfg);
+    }
+}
+
+bool MapFile::generatePMTiles(const string &tileSet, const MapConfig &cfg,
+                              const layer_map_t &layer_map) const
+{
+    PMTilesWriter writer(tileSet);
+    return writer.writeTiles(*this, layer_map, cfg);
 }
 
 

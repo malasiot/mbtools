@@ -2,14 +2,14 @@
 
 using namespace std ;
 using action_map_t = std::vector<const RuleAction * > ;
-    
+    /*
 static bool processTagActions(const LayerRule *r, const Dictionary &node_tags, std::unordered_map<std::string, std::string> &tags)
 {
     const RuleAction &action = r->action ;
 
     bool cont = false ;
 
-    if ( action.output_tags.empty() && action.geometry_transform.empty() ) return false ;
+    if ( action.output_tags.empty() ) return false ;
 
     for( const auto &tag_actions: action.output_tags ) {
        
@@ -29,7 +29,7 @@ static bool processTagActions(const LayerRule *r, const Dictionary &node_tags, s
     }
     return cont ;
 }
-
+*/
 
 bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer)
 {
