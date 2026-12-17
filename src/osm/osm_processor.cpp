@@ -158,7 +158,7 @@ bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Doc
     gaiaToSpatiaLiteBlobWkb(geo_poly, &blob, &blob_size);
     gaiaFreeGeomColl(geo_poly);
 
-    const string geoCmd = "Transform(ST_Centroid(ST_BuildArea(?)),3857)";
+    const string geoCmd = "Transform(ST_PointOnSurface(ST_BuildArea(?)),3857)";
     SQLite::Command cmd(con, insertFeatureSQL(layer.name, geoCmd));
     cmd.bind(1, blob, blob_size);
     cmd.bind(2, osm_id);
@@ -168,10 +168,11 @@ bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Doc
     return true;
 }
 
-bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &cfg)
+
+bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &cfg, layer_map_t &layer_map)
 {
     // read files from memory and write to spatialite database
-
+   
      for(int i=0 ; i<osmFiles.size() ; i++ ) {
 
         OSM::Document doc ;
@@ -195,7 +196,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
         
             SQLite::Transaction trans(con) ;
 
-            std::map<std::string, std::vector<const LayerRule *> > way_action_map ;
+            feature_map_t &feature_map = layer_map[layer.name] ;
 
             if ( layer.geometry == "lines" ) {
                 for(int k=0 ; k<doc.ways_.size() ; k++ )
@@ -214,7 +215,8 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[way.id_] = matched_rules ;
+                  
+                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_)) ;
 
                     addOSMLayerLine(con, doc, way.id_, way, layer) ;
                 
@@ -234,7 +236,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[relation.id_] = matched_rules ;
+                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
 
                     vector<OSM::Way> chunks ;
                     if ( !OSM::Document::makeWaysFromRelation(doc, relation, chunks) ) continue ;
@@ -253,7 +255,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[node.id_] = matched_rules ;
+                    feature_map.emplace(node.id_, FeatureData(matched_rules, node.tags_));
 
                     addOSMLayerPoint(con, node, layer) ;
                 }
@@ -271,7 +273,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[relation.id_] = matched_rules ;
+                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
 
                     OSM::Polygon polygon ;
                     if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
@@ -292,7 +294,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[way.id_] = matched_rules ;
+                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_));
 
                     OSM::Polygon poly ;
 
@@ -315,7 +317,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[relation.id_] = matched_rules ;
+                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
 
                     OSM::Polygon polygon ;
                     if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
@@ -336,7 +338,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( matched_rules.empty() ) continue ;
 
-                    way_action_map[way.id_] = matched_rules ;
+                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_));
 
                     OSM::Polygon poly ;
 

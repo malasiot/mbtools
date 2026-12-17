@@ -16,6 +16,20 @@ using std::string ;
 using std::vector ;
 using std::map ;
 
+
+using feature_match_t = std::vector<const LayerRule *> ;
+struct FeatureData {
+    feature_match_t matched_rules;
+    Dictionary tags;
+
+    FeatureData() = default;
+    FeatureData(const feature_match_t &rules, const Dictionary &source_tags)
+        : matched_rules(rules), tags(source_tags) {}
+};
+
+using feature_map_t = std::multimap<std::string, FeatureData> ;
+using layer_map_t = std::map<std::string, feature_map_t>  ;
+
 class MapFile {
 public:
     MapFile() ;
@@ -37,10 +51,13 @@ public:
     std::string insertFeatureSQL(const std::string &layerName,
                                  const std::string &geomCmd = "?") ;
 
-    bool processOsmFiles(const vector<string> &files, const MapConfig &cfg) ;
+    bool processOsmFiles(const vector<string> &files, const MapConfig &cfg, layer_map_t &layer_map) ;
     bool processShpFile(const string &file_name, const string &table_name, int srid, const string &char_enc) ;
 
-    bool queryTile(const OsmMapConfig &cfg, VectorTileWriter &tile) const ;
+    bool generateMBTiles(const string &tileSet, const MapConfig &cfg,
+                         const layer_map_t &layer_map) const;
+
+    bool queryTile(const MapConfig &cfg, const layer_map_t &layer_map, VectorTileWriter &tile) const ;
 
 private:
 
@@ -63,6 +80,8 @@ bool addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Document &do
 */
     static string serializeTags(const Dictionary &tags) ;
     static void deserializeTags(const std::string &src, Dictionary &tags) ;
+    bool queryTags(const std::string &osm_id, const feature_map_t &feature_map,
+                   const MapConfig &cfg, int zoom, Dictionary &tags) const;
 
 
     SQLite::Database *db_ ;

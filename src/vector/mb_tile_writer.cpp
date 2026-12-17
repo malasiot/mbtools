@@ -49,18 +49,18 @@ bool MBTileWriter::writeMetaData(const std::string &name, const std::string &val
 }
 
 
-bool MBTileWriter::writeTilesDB(const MapFile &map, OsmMapConfig &cfg)
+bool MBTileWriter::writeTilesDB(const MapFile &map, const layer_map_t &layer_map, const MapConfig &cfg)
 {
     assert(db_) ;
 
 
     // write metadata
-    writeMetaData("name", cfg.name_) ;
+    writeMetaData("name", cfg.settings.name) ;
     writeMetaData("version", "1.1") ;
     writeMetaData("type", "baselayer") ;
 
-    writeMetaData("description", cfg.description_) ;
-    writeMetaData("attribution", cfg.attribution_) ;
+    writeMetaData("description", cfg.settings.description) ;
+    writeMetaData("attribution", cfg.settings.attribution) ;
 
     SQLite::Session session(db_.get()) ;
     SQLite::Connection &con = session.handle() ;
@@ -70,11 +70,11 @@ bool MBTileWriter::writeTilesDB(const MapFile &map, OsmMapConfig &cfg)
         SQLite::Transaction trans(con) ;
         SQLite::Command cmd(con, "REPLACE INTO tiles (zoom_level, tile_column, tile_row, tile_data) VALUES (?,?,?,?);") ;
 
-        for( uint32_t z = cfg.minz_ ; z <= cfg.maxz_ ; z++ )
+        for( uint32_t z = cfg.settings.min_zoom ; z <= cfg.settings.max_zoom ; z++ )
         {
             uint32_t x0, y0, x1, y1 ;
-            tms::metersToTile(cfg.bbox_.minx_, cfg.bbox_.miny_, z, x0, y0) ;
-            tms::metersToTile(cfg.bbox_.maxx_, cfg.bbox_.maxy_, z, x1, y1) ;
+            tms::metersToTile(cfg.settings.bbox.value().minx_, cfg.settings.bbox.value().miny_, z, x0, y0) ;
+            tms::metersToTile(cfg.settings.bbox.value().maxx_, cfg.settings.bbox.value().maxy_, z, x1, y1) ;
 
 //#pragma omp parallel for
             for( uint32_t x = x0 ; x<=x1 ; x++ )
@@ -83,7 +83,7 @@ bool MBTileWriter::writeTilesDB(const MapFile &map, OsmMapConfig &cfg)
 
                     VectorTileWriter vt(x, y, z) ;
 
-                    if ( map.queryTile(cfg, vt) ) {
+                    if ( map.queryTile(cfg, layer_map, vt) ) {
 
                         string data = vt.toString() ;
 
@@ -109,20 +109,20 @@ bool MBTileWriter::writeTilesDB(const MapFile &map, OsmMapConfig &cfg)
     }
 }
 
-bool MBTileWriter::writeTilesFolder(const MapFile &map, OsmMapConfig &cfg)
+bool MBTileWriter::writeTilesFolder(const MapFile &map, const layer_map_t &layer_map, const MapConfig &cfg)
 {
-    for( uint32_t z = cfg.minz_ ; z <= cfg.maxz_ ; z++ )
+    for( uint32_t z = cfg.settings.min_zoom ; z <= cfg.settings.max_zoom ; z++ )
     {
         uint32_t x0, y0, x1, y1 ;
-        tms::metersToTile(cfg.bbox_.minx_, cfg.bbox_.miny_, z, x0, y0) ;
-        tms::metersToTile(cfg.bbox_.maxx_, cfg.bbox_.maxy_, z, x1, y1) ;
+        tms::metersToTile(cfg.settings.bbox.value().minx_, cfg.settings.bbox.value().miny_, z, x0, y0) ;
+        tms::metersToTile(cfg.settings.bbox.value().maxx_, cfg.settings.bbox.value().maxy_, z, x1, y1) ;
 
         for( uint32_t x = x0 ; x<=x1 ; x++ )
             for(uint32_t y = y0 ; y<=y1 ; y++ )
             {
                 VectorTileWriter vt(x, y, z) ;
 
-                if ( map.queryTile(cfg, vt) ) {
+                if ( map.queryTile(cfg, layer_map, vt) ) {
 
                     string data = vt.toString() ;
 

@@ -88,7 +88,9 @@ int main(int argc, char *argv[])
         exit(1) ;
     }
 
-    gfile.processOsmFiles(osmFiles, config) ;
+    layer_map_t layer_map ;
+    gfile.processOsmFiles(osmFiles, config, layer_map) ;
+    gfile.generateMBTiles(tileSet, config, layer_map) ;
 
 
 //    std::filesystem::remove(mapFile) ;

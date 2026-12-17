@@ -2,8 +2,11 @@
 
 #include <spatialite.h>
 #include <fstream>
+#include <set>
+#include <utility>
 #include <boost/filesystem.hpp>
 #include <boost/tokenizer.hpp>
+#include "mb_tile_writer.hpp"
 
 using namespace std;
 
@@ -158,7 +161,7 @@ static string makeBBoxQuery(const std::string &tableName, const std::string &geo
 
     sql.precision(16) ;
 
-    sql << "SELECT tags," ;
+    sql << "SELECT osm_id," ;
 
     if ( tol != 0.0 ) {
         sql << "SimplifyPreserveTopology(ST_ForceLHR(ST_Intersection(" << geomColumn << ",BuildMBR(" ;
@@ -201,6 +204,28 @@ void MapFile::deserializeTags(const string &tags, Dictionary &attr)
         attr.add(tokens[i], tokens[i+1]) ;
 }
 
+bool MapFile::queryTags(const string &osm_id, const feature_map_t &feature_map,
+                        const MapConfig &cfg, int zoom, Dictionary &tags) const
+{
+    const auto range = feature_map.equal_range(osm_id);
+    bool found = false;
+
+    for (auto it = range.first; it != range.second; ++it) {
+        found = true;
+        for (const LayerRule *rule : it->second.matched_rules) {
+            if (!rule) continue;
+
+            const Dictionary output_tags =
+                cfg.extractOutputTags(it->second.tags, rule->action, zoom);
+            for (const auto &[key, value] : output_tags) {
+                tags[key] = value;
+            }
+        }
+    }
+
+    return found;
+}
+
 string escape_tag(const string &src) {
 
     string out ;
@@ -228,19 +253,82 @@ string MapFile::serializeTags(const Dictionary &tags)
     return res ;
 }
 
+bool MapFile::generateMBTiles(const string &tileSet, const MapConfig &cfg, const layer_map_t &layer_map) const
+{
 
-bool MapFile::queryTile(const OsmMapConfig &cfg, VectorTileWriter &tile) const
+
+    MBTileWriter writer(tileSet);
+ //   if (boost::filesystem::is_directory(tileSet)) {
+ //       return writer.writeTilesFolder(*this, config);
+  //  }
+    return writer.writeTilesDB(*this, layer_map, cfg);
+}
+
+
+bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, VectorTileWriter &tile) const
 {
     SQLite::Session session(db_) ;
     SQLite::Connection &con = session.handle() ;
 
     BBox box = tile.box(16);
+    bool has_data = false ;
+
+    for ( const LayerConfig &layer: cfg.layers ) {
+
+        if ( !hasLayer( layer.name) ) continue ;
+
+        auto it = layer_map.find(layer.name) ;
+        if ( it == layer_map.end() ) continue ;
+
+        const feature_map_t &feature_map = it->second ;
+        string sql = makeBBoxQuery(layer.name, geom_column_name_, box, 0) ;
+
+
+         try {
+
+            SQLite::Query q(con, sql) ;
+
+            SQLite::QueryResult res = q.exec() ;
+
+            if ( !res ) continue ;
+
+            tile.beginLayer(layer.name) ;
+            has_data = true ;
+
+            while ( res )
+            {
+                int buf_size ;
+                const char *data = res.getBlob("_geom_", buf_size) ;
+
+                gaiaGeomCollPtr geom = gaiaFromSpatiaLiteBlobWkb ((const unsigned char *)data, buf_size);
+                string osm_id = res.get<string>("osm_id") ;
+
+                Dictionary attr ;
+                if (queryTags(osm_id, feature_map, cfg, tile.z(), attr)) {
+                    tile.encodeFeatures(geom, attr);
+                }
+                gaiaFreeGeomColl(geom);
+
+                res.next() ;
+            }
+
+            tile.endLayer() ;
+        }
+        catch ( SQLite::Exception &e )
+        {
+            cout << e.what() << endl ;
+            return false ;
+        }
+    }
+
+
+    #if 0
 
     bool has_data = false ;
 
-    for ( const Layer &layer: cfg.layers_ ) {
+    for ( const LayerConfig &layer: cfg.layers ) {
 
-        if ( !hasLayer( layer.name_) ) continue ;
+        if ( !hasLayer( layer.name) ) continue ;
 
         bool zoom_matches = false ;
         double stol = 0 ;
@@ -296,6 +384,8 @@ bool MapFile::queryTile(const OsmMapConfig &cfg, VectorTileWriter &tile) const
 
 
     }
+
+    #endif
 
     return has_data ;
 }
