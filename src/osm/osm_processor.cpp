@@ -2,34 +2,7 @@
 
 using namespace std ;
 using action_map_t = std::vector<const RuleAction * > ;
-    /*
-static bool processTagActions(const LayerRule *r, const Dictionary &node_tags, std::unordered_map<std::string, std::string> &tags)
-{
-    const RuleAction &action = r->action ;
-
-    bool cont = false ;
-
-    if ( action.output_tags.empty() ) return false ;
-
-    for( const auto &tag_actions: action.output_tags ) {
-       
-       if ( tag_actions.is_wildcard ) {
-           for( const auto &tag: node_tags ) {
-                if ( tag.first.compare(0, tag_actions.prefix.size(), tag_actions.prefix) == 0 ) {
-                   tags[tag.first] = tag.second ;
-                }
-           }
-       }
-       else {
-           if ( node_tags.contains(tag_actions.key) ) {
-               const std::string &target_key = tag_actions.rename.empty() ? tag_actions.key : tag_actions.rename ;
-               tags[target_key] = node_tags.get(tag_actions.key) ;
-           }
-       }
-    }
-    return cont ;
-}
-*/
+   
 
 bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer)
 {
@@ -211,11 +184,10 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                         if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
                     }
 
-                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Way);
+                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Way);
 
                     if ( matched_rules.empty() ) continue ;
 
-                  
                     feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_)) ;
 
                     addOSMLayerLine(con, doc, way.id_, way, layer) ;
@@ -232,7 +204,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
 
                     if ( relation.tags_.get("type") != "route" ) continue ;
 
-                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Relation);
+                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Relation);
 
                     if ( matched_rules.empty() ) continue ;
 
@@ -251,7 +223,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                 {
                     auto node = doc.nodes_[k] ;
 
-                    const auto matched_rules = layer.matchNode(node.tags_, OsmObjectType::Node);
+                    const auto matched_rules = layer.match(node.tags_, OsmObjectType::Node);
 
                     if ( matched_rules.empty() ) continue ;
 
@@ -269,7 +241,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     string rel_type = relation.tags_.get("type") ;
                     if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
 
-                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Polygon);
+                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 
@@ -290,7 +262,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     if ( way.tags_.contains("highway") ) continue ;
                     if ( way.tags_.contains("barrier") ) continue ;
 
-                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Polygon);
+                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 
@@ -313,7 +285,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     string rel_type = relation.tags_.get("type") ;
                     if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
 
-                    const auto matched_rules = layer.matchNode(relation.tags_, OsmObjectType::Polygon);
+                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 
@@ -334,7 +306,7 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
                     if ( way.tags_.contains("highway") ) continue ;
                     if ( way.tags_.contains("barrier") ) continue ;
 
-                    const auto matched_rules = layer.matchNode(way.tags_, OsmObjectType::Polygon);
+                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 

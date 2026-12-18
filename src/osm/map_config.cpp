@@ -13,6 +13,104 @@
 
 #include "util/config.hpp"
 
+
+Variant _tag(const std::vector<Variant> &args, const Dictionary& osm_tags, int) {
+    if (args.empty()) {
+        return Variant(); // Return undefined if no arguments are provided
+    }
+    const std::string& key = args[0].as<std::string>();
+    if (osm_tags.contains(key)) {
+        return osm_tags.get(key);
+    }
+    return Variant(); // Return undefined if the tag doesn't exist
+}
+
+Variant _substr(const std::vector<Variant> &args, const Dictionary& osm_tags, int) {
+    if (args.size() < 2) {
+        throw std::runtime_error("substr function expects at least 2 arguments.");
+    }
+
+    const std::string& str = args[0].as<std::string>();
+    int start = args[1].as<int>();
+    size_t length = (args.size() >= 3) ? args[2].as<int>() : std::string::npos;
+
+    if (start < 0 || start >= static_cast<int>(str.size())) {
+        return Variant(); // Return undefined if start is out of bounds
+    }
+
+    return str.substr(start, length);
+}
+
+using function_type = std::function<Variant(const std::vector<Variant>&, const Dictionary&, int)>;
+   
+class FunctionRegistry {
+
+    public:
+        
+    static std::map<std::string, function_type> functions_;
+
+    void registerFunction(const std::string& name, function_type func) {
+        functions_[name] = func;
+    }
+
+    Variant evaluateFunction(const std::string& name, const std::vector<Variant>& args, const Dictionary& osm_tags, int zoom) {
+        auto it = functions_.find(name);
+        if (it != functions_.end()) {
+            return it->second(args, osm_tags, zoom);
+        }
+        throw std::runtime_error("Unknown function: " + name);
+    }
+
+    static FunctionRegistry& getInstance() {
+        static FunctionRegistry instance;
+        return instance;
+    }
+
+    static Variant evaluate(const std::string& name, const std::vector<Variant>& args, const Dictionary& osm_tags, int zoom);
+
+    FunctionRegistry() {
+        // Register built-in functions here
+        registerFunction("concat", [](const std::vector<Variant>& args, const Dictionary&, int) -> Variant {
+            std::string result;
+            for (const auto& arg : args) {
+                result += arg.as<std::string>();
+            }
+            return result;
+        });
+
+        registerFunction("upper", [](const std::vector<Variant>& args, const Dictionary&, int) -> Variant {
+            if (args.size() != 1) {
+                throw std::runtime_error("upper function expects exactly one argument.");
+            }
+            std::string str = args[0].as<std::string>();
+            std::transform(str.begin(), str.end(), str.begin(), ::toupper);
+            return str;
+        });
+
+        registerFunction("lower", [](const std::vector<Variant>& args, const Dictionary&, int) -> Variant {
+            if (args.size() != 1) {
+                throw std::runtime_error("lower function expects exactly one argument.");
+            }
+            std::string str = args[0].as<std::string>();
+            std::transform(str.begin(), str.end(), str.begin(), ::tolower);
+            return str;
+        });
+
+        // Add more functions as needed
+
+        registerFunction("tag", _tag);
+        registerFunction("substr", _substr);
+    }
+};
+
+std::map<std::string, function_type> FunctionRegistry::functions_;
+
+Variant FunctionRegistry::evaluate(const std::string& name, const std::vector<Variant>& args, const Dictionary& osm_tags, int zoom) {
+    return getInstance().evaluateFunction(name, args, osm_tags, zoom);
+}
+
+
+
 // ==========================================
 // TagCondition & FilterNode Evaluation
 // ==========================================
@@ -131,7 +229,7 @@ bool FilterNode::evaluate(const Dictionary &tags, OsmObjectType obj_type) const
     }
 }
 
-std::vector<const LayerRule*> LayerConfig::matchNode(const Dictionary &tags, OsmObjectType obj_type) const
+std::vector<const LayerRule*> LayerConfig::match(const Dictionary &tags, OsmObjectType obj_type) const
 {
     std::vector<const LayerRule*> matched_rules;
     for (const auto &rule : rules)  {
@@ -171,7 +269,14 @@ MapConfig MapConfig::loadFromFile(const std::string &filepath) {
     config.settings.buffer = root.get<int>("buffer", 0);
     config.settings.name = root.get<std::string>("name", "");
     config.settings.description = root.get<std::string>("description", "");
+    config.settings.attribution = root.get<std::string>("attribution", "");
     
+    if ( root.has("languages") && root["languages"].isArray() ) {
+        for( const auto &lang : root["languages"]) {
+            config.settings.languages.push_back(lang.as<std::string>());
+        }
+    }
+
     if ( root.has("bbox") ) {
         const auto bbox = root["bbox"];
         if (!bbox.isArray() || bbox.length() != 4) {
@@ -360,6 +465,28 @@ FilterNode MapConfig::parseFilterNode(const Variant &node)
 
 }
 
+void MapConfig::parseValueExpression(const Variant &node, ValueExpression& expr)
+{
+    if (!node.isArray() || node.length() < 2) {
+        throw std::runtime_error("Value expression must be an array with at least one operator and one operand.");
+    }
+
+    expr.op = node[0].as<std::string>();
+
+    for (size_t i = 1; i < node.length(); ++i) {
+        const auto &operand_node = node[i];
+        if (operand_node.isScalar()) {
+            expr.args.push_back(operand_node.as<std::string>());
+        } else if (operand_node.isArray()) {
+            ValueExpression nested_expr;
+            parseValueExpression(operand_node, nested_expr);
+            expr.args.push_back(std::move(nested_expr));
+        } else {
+            throw std::runtime_error("Operands in value expression must be either strings or nested expressions.");
+        }
+    }
+}
+
 RuleAction MapConfig::parseAction(const Variant &node, const GlobalSettings &defaults)
 {
     RuleAction action;
@@ -383,7 +510,8 @@ RuleAction MapConfig::parseAction(const Variant &node, const GlobalSettings &def
                 // Shorthand syntax: - "highway"
                 tag_rule.key = item.as<std::string>();
             } else if (item.isObject()) {
-                // Full object syntax: - { key: "highway", rename: "class", min_zoom: 4 }
+                // Full object syntax: - { key: "highway", value: "literal" or expression }
+                
                 if (!item.has("key")) {
                     throw std::runtime_error("output_tags object entry must specify 'key'.");
                 }
@@ -393,8 +521,16 @@ RuleAction MapConfig::parseAction(const Variant &node, const GlobalSettings &def
                 tag_rule.max_zoom = item.get("max_zoom", defaults.max_zoom);
 
                 if ( item.has("value") ) {
-                    tag_rule.value = item["value"].as<std::string>();
-                    
+                    if ( item["value"].isArray()  ) {
+                        // Parse as expression
+                        ValueExpression expr;
+                        parseValueExpression(item["value"], expr);
+                        tag_rule.value = std::move(expr);
+                    }
+                  else if (item["value"].isScalar()) {
+                        // Parse as literal string
+                        tag_rule.value = item["value"].as<std::string>();
+                    }
                 }
             } else {
                 throw std::runtime_error("Invalid entry type in 'output_tags'.");
@@ -423,13 +559,63 @@ RuleAction MapConfig::parseAction(const Variant &node, const GlobalSettings &def
     return action;
 }
 
-Dictionary MapConfig::extractOutputTags(const Dictionary &osm_tags, const RuleAction &action, int zoom) const
+Variant MapConfig::evaluateValueExpression(const value_t &value_expr, const Dictionary &osm_tags, int zoom)
 {
-    Dictionary result;
 
+    static FunctionRegistry registry; // Assuming you have a global function registry for operations
+
+    if (std::holds_alternative<Variant>(value_expr))
+    {
+        return std::get<Variant>(value_expr);
+    }
+    else if (std::holds_alternative<ValueExpression>(value_expr))
+    {
+        const auto &expr = std::get<ValueExpression>(value_expr);
+        // Implement evaluation logic for the expression based on expr.op and expr.args
+        // For now, we will just return a placeholder string indicating the operation.
+        
+        std::vector<Variant> evaluated_args;
+        for (const auto &arg : expr.args) {
+            Variant result ;
+            if (std::holds_alternative<ValueExpression>(arg)) {
+                result = evaluateValueExpression(arg, osm_tags, zoom); // Recursively evaluate nested expressions
+            } else if (std::holds_alternative<Variant>(arg)) {
+                result = std::get<Variant>(arg);
+            }
+            evaluated_args.push_back(result);
+        }
+
+        return registry.evaluate(expr.op, evaluated_args, osm_tags, zoom);
+    }
+    throw std::runtime_error("Invalid value expression type.");
+}
+
+static void makeNameTag(const Dictionary &osm_tags, const std::vector<std::string> &languages, std::map<std::string, Variant> &result) {
+    // Check for the default 'name' tag
+    if (osm_tags.contains("name")) {
+        result["name"] = osm_tags.get("name");
+    }
+
+    // Iterate through the provided languages and check for localized name tags
+    for (const auto &lang : languages) {
+        std::string localized_key = "name:" + lang;
+        if (osm_tags.contains(localized_key)) {
+            result[localized_key] = osm_tags.get(localized_key);
+        }
+    }
+
+    if (osm_tags.contains("int_name")) {
+        result["name_int"] = osm_tags.get("int_name");
+    }
+
+}
+
+void MapConfig::extractOutputTags(const Dictionary &osm_tags, const RuleAction &action, int zoom, std::map<std::string, Variant> &result) const
+{
+    
     if (zoom < action.min_zoom || zoom > action.max_zoom)
     {
-        return result;
+        return ;
     }
 
     for (const auto &tag_rule : action.output_tags)
@@ -438,14 +624,17 @@ Dictionary MapConfig::extractOutputTags(const Dictionary &osm_tags, const RuleAc
             continue;
         }
 
-        if (tag_rule.value.empty()) {
-            if (osm_tags.contains(tag_rule.key))
-                result[tag_rule.key] = osm_tags.get(tag_rule.key);
+        if ( tag_rule.key == "name"  ) {
+            makeNameTag(osm_tags, settings.languages, result);
         } else {
-            result[tag_rule.key] = tag_rule.value;
+
+           if (!tag_rule.value.has_value()) {
+                if (osm_tags.contains(tag_rule.key))
+                    result[tag_rule.key] = osm_tags.get(tag_rule.key);
+            } else {
+                result[tag_rule.key] = evaluateValueExpression(tag_rule.value.value(), osm_tags, zoom);
+            }
         }
 
     }
-
-    return result;
 }

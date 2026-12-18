@@ -67,15 +67,22 @@ struct FilterNode {
      bool evaluate(const Dictionary& tags, OsmObjectType obj_type) const;
 };
 
+
+
 // ==========================================
 // 2. Output Tag, Action, Rule, Layer & Settings
 // ==========================================
 
-class CompiledTagValue;
+using value_t = std::variant<Variant, struct ValueExpression> ;
+
+struct ValueExpression {
+    std::string op; 
+    std::vector<value_t> args;
+};
 
 struct OutputTagRule {
     std::string key;      
-    std::string value;
+    std::optional<value_t> value;  
 
     int min_zoom = 0;
     int max_zoom = 14;
@@ -99,7 +106,7 @@ struct LayerConfig {
     std::string geometry; // "Point", "LineString", "Polygon"
     std::vector<LayerRule> rules;
 
-    std::vector<const LayerRule*> matchNode(const Dictionary& tags, OsmObjectType obj_type) const;
+    std::vector<const LayerRule*> match(const Dictionary& tags, OsmObjectType obj_type) const;
 
     std::pair<int, int> getZoomRange() const {
         int min_zoom = 100;
@@ -132,6 +139,7 @@ public:
         std::string description;
         std::string attribution;
         std::optional<BBox> bbox;
+        std::vector<std::string> languages; // For name tag generation
     };
 
     GlobalSettings settings;
@@ -141,11 +149,13 @@ public:
     
 
     // Extracts and renames only the OSM tags valid for the given zoom level
-    Dictionary extractOutputTags(const Dictionary& osm_tags, const RuleAction& action, int zoom) const;
+    void extractOutputTags(const Dictionary& osm_tags, const RuleAction& action, int zoom, std::map<std::string, Variant> &) const;
 
 private:
     static LayerConfig parseLayer(const Variant& node, const GlobalSettings& defaults);
     static LayerRule parseRule(const Variant& node, const GlobalSettings& defaults);
     static FilterNode parseFilterNode(const Variant& node);
     static RuleAction parseAction(const Variant& node, const GlobalSettings& defaults);
+    static Variant evaluateValueExpression(const value_t &value_expr, const Dictionary &osm_tags, int zoom);
+    static void parseValueExpression(const Variant& node, ValueExpression& expr);
 };

@@ -209,22 +209,25 @@ bool MapFile::queryTags(const string &osm_id, const feature_map_t &feature_map,
                         const MapConfig &cfg, int zoom, Dictionary &tags) const
 {
     const auto range = feature_map.equal_range(osm_id);
-    bool found = false;
+
+    std::map<std::string, Variant> output_tags ;
 
     for (auto it = range.first; it != range.second; ++it) {
-        found = true;
+    
         for (const LayerRule *rule : it->second.matched_rules) {
             if (!rule) continue;
-
-            const Dictionary output_tags =
-                cfg.extractOutputTags(it->second.tags, rule->action, zoom);
-            for (const auto &[key, value] : output_tags) {
-                tags[key] = value;
-            }
+            cfg.extractOutputTags(it->second.tags, rule->action, zoom, output_tags);
+        
         }
     }
 
-    return !tags.empty() ;
+    for (const auto &[key, value] : output_tags) {
+        tags[key] = value.toString();  
+    }
+
+    if ( tags.empty() ) return false ;
+
+    return true ;
 }
 
 string escape_tag(const string &src) {
