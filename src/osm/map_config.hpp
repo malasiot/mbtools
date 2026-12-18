@@ -76,7 +76,7 @@ class CompiledTagValue;
 struct OutputTagRule {
     std::string key;      
     std::string value;
-    std::shared_ptr<const CompiledTagValue> computed_value;
+
     int min_zoom = 0;
     int max_zoom = 14;
 };

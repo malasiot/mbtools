@@ -5,7 +5,7 @@ SET ( OSM2MBTILES_SOURCES
 
 	${SRC_ROOT}/osm/osm2mbtiles.cpp
 	${SRC_ROOT}/osm/map_config.cpp
-	${SRC_ROOT}/3rdparty/exprtk/exprtk.hpp
+	
 
 #	${SRC_ROOT}/osm/import_config.cpp
 #	${SRC_ROOT}/osm/osm_rule_parser.cpp
