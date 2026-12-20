@@ -6,7 +6,7 @@
             "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/build/src/osm/osm2mbtiles",
-            "args": ["--config", "data/test.config", "--out", "data/map.pmtiles", "data/clipped.pbf"],
+            "args": ["--config", "data/test.config", "--out", "data/map.pmtiles", "data/contours.geojson", "data/clipped.pbf", "data/land_polygons_cropped.shp"],
             "stopOnEntry": false,
             "cwd": "${workspaceFolder}",
             "terminal": "integrated"

@@ -14,6 +14,8 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/osm/osm_polygon.cpp
 	${SRC_ROOT}/osm/osm_pbf_reader.cpp
 	${SRC_ROOT}/osm/osm_document.cpp
+	${SRC_ROOT}/osm/shp_reader.cpp
+	${SRC_ROOT}/osm/geojson_reader.cpp
 
 	${SRC_ROOT}/map/map_file.cpp
 	${SRC_ROOT}/map/geom_helpers.cpp
@@ -38,6 +40,9 @@ SET ( OSM2MBTILES_SOURCES
 #	${SRC_ROOT}/osm/osm_filter_functions.hpp
 	${SRC_ROOT}/osm/osm_document.hpp
 #	${SRC_ROOT}/osm/osm_rule_parser.hpp
+${SRC_ROOT}/osm/feature_collection.hpp
+${SRC_ROOT}/osm/shp_reader.hpp
+${SRC_ROOT}/osm/geojson_reader.hpp
 
 	${SRC_ROOT}/map/config.hpp
 	${SRC_ROOT}/map/map_file.hpp
@@ -83,5 +88,7 @@ else()
 endif()
 
 TARGET_LINK_LIBRARIES(osm2mbtiles ${PROTOBUF_TARGET} ${YAML_CPP_TARGET} ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
+TARGET_INCLUDE_DIRECTORIES(osm2mbtiles PRIVATE ${SHAPELIB_INCLUDE_DIR})
+TARGET_LINK_LIBRARIES(osm2mbtiles ${SHAPELIB_LIBRARY} Iconv::Iconv)
 
 INSTALL(TARGETS osm2mbtiles DESTINATION bin  )

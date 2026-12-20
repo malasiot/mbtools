@@ -1,10 +1,16 @@
 #include "map_file.hpp"
+#include "shp_reader.hpp"
+#include "geojson_reader.hpp"
+#include <filesystem>
+#include <cstdint>
+
+namespace fs = std::filesystem;
 
 using namespace std ;
 using action_map_t = std::vector<const RuleAction * > ;
    
 
-bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer)
+bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const std::string &id, double lat, double lon, const LayerConfig &layer)
 {
     unsigned char *blob;
     int blob_size;
@@ -18,14 +24,14 @@ bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, c
 
     geo_pt->Srid = 4326;
 
-    gaiaAddPointToGeomColl (geo_pt, node.lon_, node.lat_);
+    gaiaAddPointToGeomColl (geo_pt, lat, lon);
 
     gaiaToSpatiaLiteBlobWkb (geo_pt, &blob, &blob_size);
 
     gaiaFreeGeomColl (geo_pt);
 
     cmd.bind(1, blob, blob_size) ;
-    cmd.bind(2, node.id_) ;
+    cmd.bind(2, id) ;
     cmd.exec() ;
     cmd.clear() ;
     free(blob);
@@ -33,7 +39,7 @@ bool MapFile::addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, c
     return true ;
 }
 
-bool MapFile::addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Way &way, const LayerConfig &layer) {
+bool MapFile::addOSMLayerLine(SQLite::Connection &con, const std::string &id, const std::vector<LatLon> &line, const LayerConfig &layer) {
     unsigned char *blob;
     int blob_size;
 
@@ -45,12 +51,11 @@ bool MapFile::addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc,
     gaiaGeomCollPtr geo_line = gaiaAllocGeomColl();
     geo_line->Srid = 4326;
 
-    gaiaLinestringPtr ls = gaiaAddLinestringToGeomColl (geo_line, way.nodes_.size());
+    gaiaLinestringPtr ls = gaiaAddLinestringToGeomColl (geo_line, line.size());
 
-    for(int j=0 ; j<way.nodes_.size() ; j++)  {
-        const OSM::Node &node = doc.nodes_[way.nodes_[j]] ;
-
-        gaiaSetPoint (ls->Coords, j, node.lon_, node.lat_);
+    for(int j=0 ; j<line.size() ; j++)  {
+        const auto &c = line[j] ;
+        gaiaSetPoint (ls->Coords, j, c.lon_, c.lat_);
     }
 
     gaiaToSpatiaLiteBlobWkb (geo_line, &blob, &blob_size);
@@ -58,7 +63,7 @@ bool MapFile::addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc,
     gaiaFreeGeomColl (geo_line);
 
     cmd.bind(1, blob, blob_size) ;
-    cmd.bind(2, osm_id) ;
+    cmd.bind(2, id) ;
 
     cmd.exec() ;
 
@@ -68,7 +73,7 @@ bool MapFile::addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc,
    return true ;
 }
 
-bool MapFile::addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer) {
+bool MapFile::addOSMLayerPolygon(SQLite::Connection &con, const std::string &id, const std::vector<ring_t> &polygon, const LayerConfig &layer) {
     unsigned char *blob;
     int blob_size;
 
@@ -80,15 +85,15 @@ bool MapFile::addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &d
     gaiaGeomCollPtr geo_poly = gaiaAllocGeomColl();
     geo_poly->Srid = 4326;
 
-    for(int j=0 ; j<polygon.rings_.size() ; j++)
+    for(int j=0 ; j<polygon.size() ; j++)
     {
-        auto ring = polygon.rings_[j] ;
-        gaiaLinestringPtr gpoly = gaiaAddLinestringToGeomColl(geo_poly,ring.nodes_.size());
+        auto ring = polygon[j] ;
+        gaiaLinestringPtr gpoly = gaiaAddLinestringToGeomColl(geo_poly,ring.size());
 
-        for(int k=0 ; k<ring.nodes_.size() ; k++)
+        for(int k=0 ; k<ring.size() ; k++)
         {
-            auto node = doc.nodes_[ring.nodes_[k]] ;
-
+            const auto &node = ring[k] ;
+            
             gaiaSetPoint (gpoly->Coords, k, node.lon_, node.lat_);
         }
     }
@@ -98,17 +103,17 @@ bool MapFile::addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &d
     gaiaFreeGeomColl (geo_poly);
 
     cmd.bind(1, blob, blob_size) ;
-    cmd.bind(2, osm_id) ;
+    cmd.bind(2, id) ;
 
     cmd.exec() ;
 
     ::free(blob) ;
 
-
    return true ;
 }
 
-bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer) {
+bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const std::string &id, 
+        const std::vector<ring_t> &polygon, const LayerConfig &layer) {
     unsigned char *blob;
     int blob_size;
 
@@ -117,13 +122,12 @@ bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Doc
     gaiaGeomCollPtr geo_poly = gaiaAllocGeomColl();
     geo_poly->Srid = 4326;
 
-    for (const auto &ring : polygon.rings_)
-    {
-        gaiaLinestringPtr line = gaiaAddLinestringToGeomColl(geo_poly, static_cast<int>(ring.nodes_.size()));
+    for (const auto &ring : polygon )  {
+        gaiaLinestringPtr line = gaiaAddLinestringToGeomColl(geo_poly, static_cast<int>(ring.size()));
 
-        for (size_t i = 0; i < ring.nodes_.size(); ++i)
+        for (size_t i = 0; i < ring.size(); ++i)
         {
-            const OSM::Node &node = doc.nodes_[ring.nodes_[i]];
+            const LatLon &node = ring[i];
             gaiaSetPoint(line->Coords, static_cast<int>(i), node.lon_, node.lat_);
         }
     }
@@ -134,7 +138,7 @@ bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Doc
     const string geoCmd = "Transform(ST_PointOnSurface(ST_BuildArea(?)),3857)";
     SQLite::Command cmd(con, insertFeatureSQL(layer.name, geoCmd));
     cmd.bind(1, blob, blob_size);
-    cmd.bind(2, osm_id);
+    cmd.bind(2, id);
     cmd.exec();
     ::free(blob);
 
@@ -145,19 +149,43 @@ bool MapFile::addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Doc
 bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &cfg, layer_map_t &layer_map)
 {
     // read files from memory and write to spatialite database
-   
+    std::uint64_t next_feature_id = 1;
+
      for(int i=0 ; i<osmFiles.size() ; i++ ) {
 
-        OSM::Document doc ;
+        auto filePath = fs::path(osmFiles[i]) ;
+        std::string fileExt = filePath.extension() ;
 
-        cout << "Reading file: " << osmFiles[i] << endl ;
+        FeatureCollection features ;
 
-        if ( !doc.read(osmFiles[i]) )
-        {
-            cerr << "Error reading from " << osmFiles[i] << endl ;
-            continue ;
+        if ( fileExt == ".pbf" || fileExt == ".osm" ) {
+            OSM::Document doc ;
+
+            cout << "Reading file: " << osmFiles[i] << endl ;
+
+            if ( !doc.read(osmFiles[i]) ) {
+                cerr << "Error reading from " << osmFiles[i] << endl ;
+                return false ;
+            }
+
+            features = doc.createFeatureCollection() ;
+        } else if ( fileExt == ".shp" ) {
+            if ( !readSHPFeatures(osmFiles[i], features) ) {
+                  cerr << "Error reading from " << osmFiles[i] << endl ;
+                return false ;
+            }
+        } else if (fileExt == ".geojson" || fileExt == ".json") {
+            cout << "Reading file: " << osmFiles[i] << endl;
+            try {
+                features = readGeoJSONFeatures(osmFiles[i]);
+            } catch (const std::exception &error) {
+                cerr << "Error reading from " << osmFiles[i] << ": " << error.what() << endl;
+                return false;
+            }
         }
 
+        features.assignUniqueFeatureIds(next_feature_id);
+        
         SQLite::Database &db = handle() ;
 
         for ( const auto &layer: cfg.layers ) {
@@ -172,154 +200,58 @@ bool MapFile::processOsmFiles(const vector<string> &osmFiles, const MapConfig &c
             feature_map_t &feature_map = layer_map[layer.name] ;
 
             if ( layer.geometry == "lines" ) {
-                for(int k=0 ; k<doc.ways_.size() ; k++ )
-                {
-                    auto way = doc.ways_[k] ;
-
-                     // deal with closed ways
-
-                    if ( way.nodes_.front() == way.nodes_.back() )
-                    {
-                        if ( way.tags_.get("area") == "yes" ) continue ;
-                        if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
-                    }
-
-                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Way);
+                for( const auto &ls: features.lines_ ) {
+                    const auto matched_rules = layer.match(ls.attrs_, OsmObjectType::Way);
 
                     if ( matched_rules.empty() ) continue ;
 
-                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_)) ;
+                    feature_map.emplace(ls.id_, FeatureData(matched_rules, ls.attrs_)) ;
 
-                    addOSMLayerLine(con, doc, way.id_, way, layer) ;
-                
+                    addOSMLayerLine(con, ls.id_, ls.coords_, layer) ;
                 }
 
-                 // relations of type route, merge ways into chunks
-
-                vector<OSM::Way> chunk_list ;
-
-                for(int k=0 ; k<doc.relations_.size() ; k++ )
-                {
-                    auto relation = doc.relations_[k] ;
-
-                    if ( relation.tags_.get("type") != "route" ) continue ;
-
-                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Relation);
+                for( const auto &mls: features.multi_lines_ ) {
+                    const auto matched_rules = layer.match(mls.attrs_, OsmObjectType::Way);
 
                     if ( matched_rules.empty() ) continue ;
 
-                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
+                    feature_map.emplace(mls.id_, FeatureData(matched_rules, mls.attrs_)) ;
 
-                    vector<OSM::Way> chunks ;
-                    if ( !OSM::Document::makeWaysFromRelation(doc, relation, chunks) ) continue ;
-
-                    for(int c=0 ; c<chunks.size() ; c++)
-                    {
-                        addOSMLayerLine(con, doc, relation.id_, chunks[c], layer) ;
-                    }
+                    for ( const auto &ls: mls.coords_ )
+                        addOSMLayerLine(con, mls.id_, ls, layer) ;
                 }
             } else if ( layer.geometry == "points" ) {
-                for(int k=0 ; k<doc.nodes_.size() ; k++ )
-                {
-                    auto node = doc.nodes_[k] ;
+                for( const auto &p: features.points_ ) {
 
-                    const auto matched_rules = layer.match(node.tags_, OsmObjectType::Node);
+                    const auto matched_rules = layer.match(p.attrs_, OsmObjectType::Node);
 
                     if ( matched_rules.empty() ) continue ;
 
-                    feature_map.emplace(node.id_, FeatureData(matched_rules, node.tags_));
+                    feature_map.emplace(p.id_, FeatureData(matched_rules, p.attrs_));
 
-                    addOSMLayerPoint(con, node, layer) ;
+                    addOSMLayerPoint(con, p.id_, p.coords_.lat_, p.coords_.lon_, layer) ;
                 }
 
                 // multipolgons centroids
 
-                for(int k=0 ; k<doc.relations_.size() ; k++ )
-                {
-                    auto relation = doc.relations_[k] ;
-
-                    string rel_type = relation.tags_.get("type") ;
-                    if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
-
-                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Polygon);
+                for( const auto &poly: features.polygons_ ) {
+                    const auto matched_rules = layer.match(poly.attrs_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 
-                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
+                    feature_map.emplace(poly.id_, FeatureData(matched_rules, poly.attrs_));
 
-                    OSM::Polygon polygon ;
-                    if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
-
-                    addOSMLayerPolygonCentroid(con, doc, relation.id_, polygon, layer) ;
-                }
-
-                for(int k=0 ; k<doc.ways_.size() ; k++ )
-                {
-                    auto way = doc.ways_[k] ;
-
-                    if ( way.nodes_.front() != way.nodes_.back() ) continue ;
-                    if ( way.tags_.get("area") == "no" ) continue ;
-                    if ( way.tags_.contains("highway") ) continue ;
-                    if ( way.tags_.contains("barrier") ) continue ;
-
-                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Polygon);
-
-                    if ( matched_rules.empty() ) continue ;
-
-                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_));
-
-                    OSM::Polygon poly ;
-
-                    OSM::Ring ring ;
-                    ring.nodes_.insert(ring.nodes_.end(), way.nodes_.begin(), way.nodes_.end()) ;
-                    poly.rings_.push_back(ring) ;
-                    poly.tags_ = way.tags_ ;
-                  
-                    addOSMLayerPolygonCentroid(con, doc, way.id_, poly, layer) ;
+                    addOSMLayerPolygonCentroid(con, poly.id_, poly.rings_, layer) ;
                 }
             } else if ( layer.geometry == "polygons" ) {
-                for(int k=0 ; k<doc.relations_.size() ; k++ )
-                {
-                    auto relation = doc.relations_[k] ;
-
-                    string rel_type = relation.tags_.get("type") ;
-                    if (  rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
-
-                    const auto matched_rules = layer.match(relation.tags_, OsmObjectType::Polygon);
+                for ( const auto &poly: features.polygons_ ) {
+                    const auto matched_rules = layer.match(poly.attrs_, OsmObjectType::Polygon);
 
                     if ( matched_rules.empty() ) continue ;
 
-                    feature_map.emplace(relation.id_, FeatureData(matched_rules, relation.tags_));
+                    feature_map.emplace(poly.id_, FeatureData(matched_rules, poly.attrs_));
 
-                    OSM::Polygon polygon ;
-                    if ( !OSM::Document::makePolygonsFromRelation(doc, relation, polygon) ) continue ;
-
-                    addOSMLayerPolygon(con, doc, relation.id_, polygon, layer) ;
-                }
-
-                for(int k=0 ; k<doc.ways_.size() ; k++ )
-                {
-                    auto way = doc.ways_[k] ;
-
-                    if ( way.nodes_.front() != way.nodes_.back() ) continue ;
-                    if ( way.tags_.get("area") == "no" ) continue ;
-                    if ( way.tags_.contains("highway") ) continue ;
-                    if ( way.tags_.contains("barrier") ) continue ;
-
-                    const auto matched_rules = layer.match(way.tags_, OsmObjectType::Polygon);
-
-                    if ( matched_rules.empty() ) continue ;
-
-                    feature_map.emplace(way.id_, FeatureData(matched_rules, way.tags_));
-
-                    OSM::Polygon poly ;
-
-                    OSM::Ring ring ;
-                    ring.nodes_.insert(ring.nodes_.end(), way.nodes_.begin(), way.nodes_.end()) ;
-                    poly.rings_.push_back(ring) ;
-                    poly.tags_ = way.tags_ ;
-                  
-                    addOSMLayerPolygon(con, doc, way.id_, poly, layer) ;
+                    addOSMLayerPolygon(con, poly.id_, poly.rings_, layer) ;
                 }
             }
 

@@ -63,10 +63,10 @@ public:
 
 private:
 
-bool addOSMLayerPoint(SQLite::Connection &con, const OSM::Node &node, const LayerConfig &layer) ;
-bool addOSMLayerLine(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Way &way, const LayerConfig &layer);
-bool addOSMLayerPolygon(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer);
-bool addOSMLayerPolygonCentroid(SQLite::Connection &con, const OSM::Document &doc, const std::string &osm_id, const OSM::Polygon &polygon, const LayerConfig &layer);
+bool addOSMLayerPoint(SQLite::Connection &con, const std::string &id, double lat, double lon, const LayerConfig &layer) ;
+bool addOSMLayerLine(SQLite::Connection &con, const std::string &id, const std::vector<LatLon> &ls, const LayerConfig &layer);
+bool addOSMLayerPolygon(SQLite::Connection &con,  const std::string &id, const std::vector<ring_t> &rings, const LayerConfig &layer);
+bool addOSMLayerPolygonCentroid(SQLite::Connection &con, const std::string &id, const std::vector<ring_t> &rings, const LayerConfig &layer);
 
 /*
     bool addOSMLayerPoints(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,

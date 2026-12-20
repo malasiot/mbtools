@@ -198,4 +198,6 @@ Run the converter with one YAML config:
 osm2mbtiles --config map.yaml --out tiles.mbtiles input.osm.pbf
 ```
 
+Input files can be OSM XML/PBF, ESRI Shapefiles, or GeoJSON FeatureCollections.
+Pass multiple input files as additional arguments.
 

@@ -1,6 +1,4 @@
 #pragma once
-
-#include <yaml-cpp/yaml.h>
 #include "geom_helpers.hpp"
 #include "variant.hpp"
 

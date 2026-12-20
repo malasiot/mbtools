@@ -7,6 +7,7 @@
 #include <deque>
 
 #include "dictionary.hpp"
+#include "feature_collection.hpp"
 
 namespace OSM {
 
@@ -89,6 +90,8 @@ public:
 
     // write Osm file (format determined by extension)
     void write(const std::string &fileName) ;
+
+    FeatureCollection createFeatureCollection() ;
 
 public:
 

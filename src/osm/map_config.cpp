@@ -109,40 +109,6 @@ Variant FunctionRegistry::evaluate(const std::string& name, const std::vector<Va
     return getInstance().evaluateFunction(name, args, osm_tags, zoom);
 }
 
-
-
-// ==========================================
-// TagCondition & FilterNode Evaluation
-// ==========================================
-
-static void parseScalarOrSequence(const YAML::Node &val_node, TagCondition &cond, const std::string &op_name)
-{
-    if (val_node.IsScalar())
-    {
-        cond.value = val_node.as<std::string>();
-    }
-    else if (val_node.IsSequence())
-    {
-        if (val_node.size() == 1)
-        {
-            cond.value = val_node[0].as<std::string>();
-        }
-        else
-        {
-            std::unordered_set<std::string> values;
-            for (const auto &item : val_node)
-            {
-                values.insert(item.as<std::string>());
-            }
-            cond.value = std::move(values);
-        }
-    }
-    else
-    {
-        throw std::runtime_error("Operator '" + op_name + "' must be a string or a list of strings.");
-    }
-}
-
 bool TagCondition::matchValue(const std::string &val) const {
     switch (op)  {
     case FilterOp::Exists:

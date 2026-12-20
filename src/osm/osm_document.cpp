@@ -365,5 +365,106 @@ void Document::writeXML(ostream &strm)
 }
 
 
+FeatureCollection Document::createFeatureCollection() {
+    FeatureCollection res ;
+
+    // points
+
+    for ( const auto &node: nodes_ ) {
+        const auto &tags = node.tags_ ;
+    
+        if ( tags.empty() ) continue ;
+    
+        res.points_.emplace_back(node.id_, node.lat_, node.lon_, tags);
+    }
+    
+    // ways
+
+    for( const auto &way: ways_  ) {
+        if ( way.nodes_.size() < 2 ) continue ;
+        if ( way.nodes_.front() == way.nodes_.back() ) {
+            if ( way.tags_.get("area") == "yes" ) continue ;
+            if ( !way.tags_.contains("highway") && !way.tags_.contains("barrier") && !way.tags_.contains("contour") ) continue ;
+        }
+
+        LineStringFeature ls(way.id_, way.tags_) ;
+        
+        for(int node_idx: way.nodes_ ) {
+            
+            const OSM::Node &node = nodes_[node_idx] ;
+            ls.coords_.emplace_back(node.lat_, node.lon_) ;
+        }
+
+        res.lines_.emplace_back(std::move(ls));
+    }
+
+    // routes are converted to multi-line strings
+
+     for(const auto &relation: relations_ ) {
+        string rel_type = relation.tags_.get("type") ;
+        if ( rel_type != "route" ) continue ;
+
+        vector<OSM::Way> chunks ;
+        if ( !OSM::Document::makeWaysFromRelation(*this, relation, chunks) ) continue ;
+
+        MultiLineStringFeature mls(relation.id_, relation.tags_) ;
+
+
+        for( const auto &way: chunks ) {
+            ring_t r ;
+            for ( int node_idx: way.nodes_ ) {
+                const auto &node = nodes_[node_idx] ;
+                r.emplace_back(node.lat_, node.lon_) ;
+            }
+            mls.coords_.emplace_back(std::move(r)) ;
+        }
+
+        res.multi_lines_.emplace_back(std::move(mls));
+
+    }
+  
+    // polygons
+ 
+    for(const auto &relation: relations_ ) {
+        string rel_type = relation.tags_.get("type") ;
+        if ( rel_type != "multipolygon" && rel_type != "boundary" ) continue ;
+
+        OSM::Polygon polygon ;
+        if ( !OSM::Document::makePolygonsFromRelation(*this, relation, polygon) ) continue ;
+
+        PolygonFeature poly(relation.id_, relation.tags_) ;
+
+        for( const auto &ring: polygon.rings_ ) {
+            ring_t r ;
+            for( int node_idx: ring.nodes_ ) {
+                r.emplace_back(nodes_[node_idx].lat_, nodes_[node_idx].lon_) ;
+            }
+            poly.rings_.emplace_back(std::move(r)) ;
+        }
+
+        res.polygons_.emplace_back(std::move(poly));
+    }
+     
+    for(const auto &way: ways_ ) {
+        if ( way.nodes_.front() != way.nodes_.back() ) continue ;
+        if ( way.tags_.get("area") == "no" ) continue ;
+        if ( way.tags_.contains("highway") ) continue ;
+        if ( way.tags_.contains("barrier") ) continue ;
+
+        PolygonFeature poly(way.id_, way.tags_) ;
+
+        ring_t r ;
+        for( int node_idx: way.nodes_ ) {
+            r.emplace_back(nodes_[node_idx].lat_, nodes_[node_idx].lon_) ;
+        }
+       
+        poly.rings_.emplace_back(std::move(r)) ;
+
+        res.polygons_.emplace_back(std::move(poly));
+                            
+    }
+    return res;
+}
+
 
 } // namespace OSM
