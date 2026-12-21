@@ -10,6 +10,17 @@
             "stopOnEntry": false,
             "cwd": "${workspaceFolder}",
             "terminal": "integrated"
+        },
+        {
+            "name": "Debug test_parser",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/build/test/test_parser",
+            "args": [],
+            "stopOnEntry": false,
+            "cwd": "${workspaceFolder}",
+            "terminal": "integrated",
+            "preLaunchTask": "Build test_parser"
         }
     ]
 }

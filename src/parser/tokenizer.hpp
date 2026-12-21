@@ -2,6 +2,7 @@
 
 #include <string>
 #include <fstream>
+#include <deque>
 
 #include "variant.hpp"
 
@@ -18,13 +19,17 @@
     }
 
     void advance() {
-            // skip new line characters
-        column_++ ;
-
-        if ( cursor_ != end_ && *cursor_ == '\n' ) {
-             column_ = 1 ; line_ ++ ;
+            
+        if ( cursor_ == end_) return ;
+        char c = *cursor_++ ;
+       
+        if ( c  == '\n' ) {
+             column_ = 1 ; 
+             line_ ++ ;
+        } else {
+            column_++ ;
         }
-        cursor_ ++ ;
+        
     }
 
     std::string::const_iterator cursor_, end_ ;
@@ -34,11 +39,13 @@
     
 struct Token {
     enum Type { STRING, 
-        FLOAT, INTEGER, BOOLEAN, NAME, LPAREN, RPAREN, PLUS, MINUS, DIV, MOD, ASSIGN, EQUALS, NOT_EQUALS, LESS, GREATER, LESS_OR_EQUAL, GREATER_OR_EQUAL,
-                    END, ERROR, AT } ;
+        FLOAT, INTEGER, BOOLEAN, NAME, LPAREN, RPAREN, PLUS, MINUS, DIV, MOD, MULT, ASSIGN, EQUALS, NOT_EQUALS, LESS, GREATER, LESS_OR_EQUAL, GREATER_OR_EQUAL,
+                    END, ERROR, AT, NOT, POWER, AND, OR, COMMA, QUESTION, COLON, TILDE } ;
 
     Token(Type type, Cursor start, Cursor end, const Variant &v = {}):
         type_(type), begin_(start), end_(end), val_(v) {}
+
+    std::string toString() const ;
 
     Cursor begin_, end_ ;
 
@@ -49,17 +56,19 @@ struct Token {
 
 class Tokenizer {
 public:
-    Tokenizer(const std::string &src): src_(src), cursor_(src) {}
+    Tokenizer(const std::string &src): src_(src), cursor_(src_) {}
 
     Token next() ;
-    const Token &peek() ;
+    const Token &peek(size_t offset = 0) ;
+
     bool match(Token::Type type) ;
+    bool expect(Token::Type type);
     bool expect(Token::Type, Token &);
     bool hasNext() ;
 
 private:
 
-    const std::string &src_ ;
+    std::string src_;
     Cursor cursor_ ;
     std::deque<Token> lookahead_;
     
@@ -70,18 +79,14 @@ private:
     Token scan() ;
     void skipSpace() ;
     Token scanNumber(const Cursor &start) ;
-    Token scanName(const Cursor &start) ;
+    Token scanName(char c, const Cursor &start) ;
     bool decodeUnicode(uint &cp) ;
-
-    bool expect(char c) ;
-    bool expect(const char *str, bool backtrack=false) ;
+   
     void eatComment(const Cursor &start) ;
 
     Token scanString(const Cursor &start) ;
     bool parseRegexString(std::string &val) ;
    
-    bool parseName(std::string &name) ;
-    bool parseIdentifier(std::string &name) ;
     
     void throwException(const std::string &msg, const Cursor &c) ;
 };

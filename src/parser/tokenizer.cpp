@@ -2,6 +2,72 @@
 
 #include <charconv>
 
+std::string Token::toString() const {
+    switch ( type_ ) {
+        case Token::AT: 
+            return "@";
+        case Token::LPAREN: 
+            return "(";
+        case Token::RPAREN: 
+            return ")";
+        case Token::ASSIGN:
+            return "=";
+        case Token::PLUS:
+            return "+";
+        case Token::MINUS:
+            return "-";
+        case Token::MULT:
+            return "*";
+        case Token::EQUALS:
+            return "==";
+        case Token::LESS:
+            return "<";
+        case Token::DIV:
+            return "/";
+        case Token::MOD:
+            return "%";
+        case Token::POWER:
+            return "^";
+        case Token::END:
+            return "EOF";
+        case Token::BOOLEAN:
+            return val_.toBoolean() ? "true" : "false" ;
+        case Token::ERROR:
+            return "INVALID TOKEN" ;
+        case Token::NOT:
+            return "NOT";
+        case Token::AND:
+            return "&&";
+        case Token::OR:
+            return "||";
+        case Token::COMMA:
+            return ",";
+        case Token::QUESTION:
+            return "?";
+        case Token::COLON:
+            return ":";
+        case Token::TILDE:
+            return "~";
+        case Token::LESS_OR_EQUAL:
+            return "<=";
+        case Token::GREATER:
+            return ">";
+        case Token::GREATER_OR_EQUAL:
+            return ">=";
+        case Token::NOT_EQUALS:
+            return "!=";
+        case Token::FLOAT: 
+            return std::to_string(val_.toFloat()) ;
+        case Token::INTEGER:
+            return std::to_string(val_.toSignedInteger()) ;
+        case Token::STRING:
+            return "'" + val_.toString() + "'";
+        case Token::NAME:
+            return "name: " + val_.toString() ;
+    }
+    return "UNKNOWN TOKEN";
+}
+
 bool Tokenizer::matchChar(char c) {
     if ( !cursor_ || *cursor_ != c ) 
         return false ;
@@ -10,7 +76,7 @@ bool Tokenizer::matchChar(char c) {
 }
 
 char Tokenizer::peekChar(size_t offset) const noexcept {
-    if ( cursor_.cursor_ + offset >= cursor_.end_ ) return 0 ;
+    if (offset >= static_cast<size_t>(cursor_.end_ - cursor_.cursor_)) return 0;
     else return *(cursor_.cursor_ + offset) ;
 }
 
@@ -18,21 +84,20 @@ char Tokenizer::peekChar(size_t offset) const noexcept {
 void Tokenizer::skipSpace() {
     while ( cursor_ ) {
         char c = *cursor_ ;
-        if ( isspace(c) ) ++cursor_ ;
+        if ( std::isspace(static_cast<unsigned char>(c)) ) ++cursor_ ;
         else return ;
     }
 }
 
 void Tokenizer::eatComment(const Cursor &start)
 {
-    if ( *cursor_ != '*' ) return ;
-
     while ( cursor_ ) {
         if ( peekChar(0) == '*' && peekChar(1) == '/') {
             cursor_.advance() ;
             cursor_.advance() ;
             return ;
         }
+        cursor_.advance();
     }
 
     throwException("unclosed comment", start) ;
@@ -42,11 +107,11 @@ Token Tokenizer::scanNumber(const Cursor &start) {
     bool is_float = false;
 
     // 1. Consume leading integer digits
-    while ( std::isdigit(static_cast<unsigned char>(*cursor_))) {
+    while ( std::isdigit(static_cast<unsigned char>(peekChar()))) {
         cursor_.advance() ;
     }
 
-    if ( *cursor_ == '.' && std::isdigit(static_cast<unsigned char>(peekChar(1)))) {
+    if ( peekChar() == '.' && std::isdigit(static_cast<unsigned char>(peekChar(1)))) {
         is_float = true;
         cursor_.advance(); // consume '.'
 
@@ -78,25 +143,44 @@ Token Tokenizer::scanNumber(const Cursor &start) {
         }
     }
 
-    Token::Type kind = is_float ? Token::FLOAT : Token::INTEGER;
+    const char *number_start =
+        src_.data() + (start.cursor_ - src_.begin());
+    const char *number_end =
+        src_.data() + (cursor_.cursor_ - src_.begin());
+
     if ( is_float ) {
         double value = 0;
-        auto [ptr, ec] = std::from_chars(&*cursor_.cursor_, &*cursor_.end_, value); // guard empty first
+        auto [end, ec] = std::from_chars(number_start, number_end, value);
+        if (ec != std::errc{} || end != number_end) {
+            return Token(Token::ERROR, start, cursor_, "Invalid numeric literal");
+        }
         return Token(Token::FLOAT, start, cursor_, value);
     } else {
         int64_t value = 0;
-        auto [ptr, ec] = std::from_chars(&*cursor_.cursor_, &*cursor_.end_, value); // guard empty first
+        auto [end, ec] = std::from_chars(number_start, number_end, value);
+        if (ec != std::errc{} || end != number_end) {
+            return Token(Token::ERROR, start, cursor_, "Invalid numeric literal");
+        }
         return Token(Token::INTEGER, start, cursor_, value);
     }
     
 }
 
-Token Tokenizer::scanName(const Cursor &start) {
+Token Tokenizer::scanName(char c, const Cursor &start) {
     std::string name ;
+    name += c ;
+
     while ( cursor_ ) {
         char c = *cursor_ ;
-        if ( std::isalpha(c) || c == '_' ) name += c ;
+   
+        if ( std::isalpha(static_cast<unsigned char>(c)) || c == '_' ) {
+            name.push_back(c) ;
+            cursor_.advance() ;
+        }
+        else break ;
     }
+    if (name == "true") return Token(Token::BOOLEAN, start, cursor_, true);
+    if (name == "false") return Token(Token::BOOLEAN, start, cursor_, false);
     if ( name.empty() ) return Token(Token::ERROR, start, cursor_) ;
     else return Token(Token::NAME, start, cursor_, name);
 }
@@ -152,12 +236,16 @@ static std::string unicodeToUTF8(unsigned int cp) {
 
 Token Tokenizer::scanString(const Cursor &start) {
     std::string res ;
-    cursor_.advance() ;
+
     while (cursor_) {
         char c = *cursor_++;
 
+        if (c == '\n' || c == '\r' || c == '\t' ) {
+            return Token(Token::ERROR, start, cursor_, "Invalid character in string literal");
+        }
+
         if ( c == '\'') {
-            return Token(Token::STRING, start, cursor_);
+            return Token(Token::STRING, start, cursor_, res);
         }
         else if ( c == '\\' ) {
             if ( !cursor_ )  
@@ -199,11 +287,33 @@ Token Tokenizer::scanString(const Cursor &start) {
         
     }
 
-    return Token(Token::STRING, start, cursor_, res);
+    return Token(Token::ERROR, start, cursor_);
+}
+
+const Token& Tokenizer::peek(size_t lookahead) {
+    while (lookahead_.size() <= lookahead) {
+        lookahead_.push_back(scan());
+    }
+    return lookahead_[lookahead];
+}
+
+bool Tokenizer::match(Token::Type type) {
+    if (peek().type_ != type) return false;
+    next();
+    return true;
+}
+
+bool Tokenizer::expect(Token::Type type) {
+    return match(type);
+}
+
+bool Tokenizer::expect(Token::Type type, Token &token) {
+    if (peek().type_ != type) return false;
+    token = next();
+    return true;
 }
 
 Token Tokenizer::next() {
-     // If peek() was called earlier, consume the buffered token first
     if ( !lookahead_.empty() ) {
         Token tok = lookahead_.front();
         lookahead_.pop_front();
@@ -211,6 +321,10 @@ Token Tokenizer::next() {
     }
 
     return scan();
+}
+
+bool Tokenizer::hasNext() {
+    return peek().type_ != Token::END;
 }
 
 Token Tokenizer::scan() {
@@ -227,16 +341,22 @@ Token Tokenizer::scan() {
         case ')': return Token(Token::RPAREN, start, cursor_);
         case '+': return Token(Token::PLUS, start, cursor_);
         case '-': return Token(Token::MINUS, start, cursor_);
+        case '*': return Token(Token::MULT, start, cursor_);
+        case '^': return Token(Token::POWER, start, cursor_);
       
         case '/': { 
-            if ( *cursor_ == '*' ) { 
-                ++cursor_ ;
+            if ( peekChar() == '*' ) {
+                cursor_.advance();
+                cursor_.advance();
                 eatComment(start) ; 
                 return scan() ;
             } else 
                 return Token(Token::DIV, start, cursor_);
         }
         case '%': return Token(Token::MOD, start, cursor_);
+
+        case '!': 
+            return Token(matchChar('=') ? Token::NOT_EQUALS : Token::NOT, start, cursor_) ;
 
         case '<': 
             return Token(matchChar('=') ? Token::LESS_OR_EQUAL : Token::LESS, start, cursor_) ;
@@ -249,32 +369,35 @@ Token Tokenizer::scan() {
     
         case '@':
             return Token(Token::AT, start, cursor_) ;
-    
+        case ',':
+            return Token(Token::COMMA, start, cursor_);
+        case '?':
+            return Token(Token::QUESTION, start, cursor_);
+        case ':':
+            return Token(Token::COLON, start, cursor_);
+        case '~':
+            return Token(Token::TILDE, start, cursor_);
+        case '&':
+            return matchChar('&') ? Token(Token::AND, start, cursor_)
+                                  : Token(Token::ERROR, start, cursor_, "Expected '&'");
+        case '|':
+            return matchChar('|') ? Token(Token::OR, start, cursor_)
+                                  : Token(Token::ERROR, start, cursor_, "Expected '|'");
     }
 
     if (std::isdigit(static_cast<unsigned char>(c))) {
         return scanNumber(start);
     }
 
-    if ( std::isalpha(c) || c == '_' ) {
-        return scanName(start);
+    
+    if ( std::isalpha(static_cast<unsigned char>(c)) || c == '_' ) {
+        return scanName(c, start);
     }
 
     if ( c == '\'' )
         return scanString(start);
 
-#if 0
-
-    if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
-        return scan_identifier_or_keyword(start_loc);
-    }
-
-    if (c == '"') {
-        return scan_string(start_loc);
-    }
-#endif
-    // Unrecognized character: return Invalid token so parser can recover
-    return Token(Token::ERROR, start, cursor_);
+    return Token(Token::ERROR, start, cursor_, "Invalid token");
 }
 
 void Tokenizer::throwException(const std::string &msg, const Cursor &cursor) {
