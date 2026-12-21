@@ -7,7 +7,6 @@ SET ( OSM2MBTILES_SOURCES
 	
 	map_config.cpp
 	
-	osm_processor.cpp
 	osm_polygon.cpp
 	osm_pbf_reader.cpp
 	osm_document.cpp
@@ -16,7 +15,6 @@ SET ( OSM2MBTILES_SOURCES
 
 	map_file.cpp
 	geom_helpers.cpp
-	#config.cpp
 
 	${SRC_ROOT}/util/dictionary.cpp
 	${SRC_ROOT}/util/xml_reader.cpp
@@ -27,6 +25,8 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/util/json_tokenizer.cpp
 	${SRC_ROOT}/util/variant.cpp
 	${SRC_ROOT}/util/config.cpp
+
+	${SRC_ROOT}/parser/tokenizer.cpp
 
 	vector_tile_writer.hpp
 	mb_tile_writer.hpp
@@ -48,6 +48,8 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/util/zfstream.hpp
 	${SRC_ROOT}/util/base64.hpp
 	${SRC_ROOT}/util/variant.hpp
+
+	${SRC_ROOT}/parser/tokenizer.hpp
 )
 
 PROTOBUF_GENERATE_CPP(OSM_PROTO_SOURCES OSM_PROTO_HEADERS ${SRC_ROOT}/protobuf/osmformat.proto ${SRC_ROOT}/protobuf/fileformat.proto)
@@ -64,16 +66,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 	target_compile_options(osm2mbtiles PRIVATE "$<$<CONFIG:Debug>:-fstandalone-debug>")
 endif()
 
-if(TARGET yaml-cpp::yaml-cpp)
-	set(YAML_CPP_TARGET yaml-cpp::yaml-cpp)
-elseif(TARGET yaml-cpp)
-	set(YAML_CPP_TARGET yaml-cpp)
-else()
-	message(FATAL_ERROR "yaml-cpp was found but did not define a supported target")
-endif()
 
-TARGET_LINK_LIBRARIES(osm2mbtiles ${PROTOBUF_TARGET} ${YAML_CPP_TARGET} ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} ${Boost_LIBRARIES})
+TARGET_LINK_LIBRARIES(osm2mbtiles ${PROTOBUF_TARGET}  ${ZLIB_LIBRARIES} ${SQLITE3_LIBRARY} ${SPATIALITE_LIBRARY} )
 TARGET_INCLUDE_DIRECTORIES(osm2mbtiles PRIVATE ${SHAPELIB_INCLUDE_DIR})
 TARGET_LINK_LIBRARIES(osm2mbtiles ${SHAPELIB_LIBRARY} Iconv::Iconv)
 
-INSTALL(TARGETS osm2mbtiles DESTINATION bin  )
+INSTALL(TARGETS osm2mbtiles DESTINATION bin)

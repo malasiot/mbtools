@@ -55,24 +55,22 @@ else()
 	message(FATAL_ERROR "Protobuf was found, but no library target or libraries were provided")
 endif()
 
-FIND_PACKAGE(yaml-cpp REQUIRED)
 FIND_PACKAGE(ShapeLib REQUIRED)
 FIND_PACKAGE(Iconv REQUIRED)
-FIND_PACKAGE(PNG REQUIRED)
 
-set(Boost_USE_STATIC_LIBS       OFF)
-set(Boost_USE_MULTITHREADED      ON)
-set(Boost_USE_STATIC_RUNTIME    OFF)
+#set(Boost_USE_STATIC_LIBS       OFF)
+#set(Boost_USE_MULTITHREADED      ON)
+#set(Boost_USE_STATIC_RUNTIME    OFF)
 
-set(BOOST_COMPONENTS regex filesystem system serialization coroutine context)
+#set(BOOST_COMPONENTS regex filesystem system serialization coroutine context)
 
 #IF ( WIN32 )
 #    set(BOOST_COMPONENTS ${BOOST_COMPONENTS} thread_win32)
 #ELSE( WIN32 )
-    set(BOOST_COMPONENTS ${BOOST_COMPONENTS} thread)
+#    set(BOOST_COMPONENTS ${BOOST_COMPONENTS} thread)
 #ENDIF( WIN32 )
 
-FIND_PACKAGE(Boost 1.49 REQUIRED COMPONENTS ${BOOST_COMPONENTS})
+#FIND_PACKAGE(Boost 1.49 REQUIRED COMPONENTS ${BOOST_COMPONENTS})
 ADD_SUBDIRECTORY(src)
 
 

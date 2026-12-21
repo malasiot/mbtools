@@ -2,7 +2,7 @@
 #define __MBTILE_WRITER_H__
 
 #include "map_file.hpp"
-#include <boost/filesystem.hpp>
+#include <filesystem>
 
 class MBTileWriter {
 public:
@@ -16,7 +16,7 @@ public:
 private:
 
     std::unique_ptr<SQLite::Database> db_ ;
-    boost::filesystem::path tileset_ ;
+    std::filesystem::path tileset_ ;
 };
 
 

@@ -2,7 +2,8 @@
 #define __PMTILE_WRITER_H__
 
 #include "map_file.hpp"
-#include <boost/filesystem.hpp>
+#include <filesystem>
+#include <string>
 
 class PMTilesWriter {
 public:
@@ -12,7 +13,7 @@ public:
                     const MapConfig &cfg);
 
 private:
-    boost::filesystem::path tileset_;
+    std::filesystem::path tileset_;
 };
 
 #endif

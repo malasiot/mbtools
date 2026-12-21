@@ -3,19 +3,22 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <locale>
 #include <memory>
+#include <random>
 #include <set>
 #include <sstream>
 #include <string>
 #include <type_traits>
 #include <vector>
 
-namespace fs = boost::filesystem;
+namespace fs = std::filesystem;
 
 namespace {
 
@@ -315,8 +318,15 @@ bool PMTilesWriter::writeTiles(const MapFile &map, const layer_map_t &layer_map,
             std::cerr << "PMTiles output directory does not exist: " << parent << std::endl;
             return false;
         }
-        temporary_path = parent / fs::unique_path(
-            tileset_.filename().string() + ".%%%%-%%%%-%%%%.tmp");
+
+        std::random_device random_device;
+        std::mt19937_64 random_engine(random_device());
+        std::uniform_int_distribution<uint64_t> distribution;
+        do {
+            temporary_path = parent /
+                (tileset_.filename().string() + "." +
+                 std::to_string(distribution(random_engine)) + ".tmp");
+        } while (fs::exists(temporary_path));
     } catch (const fs::filesystem_error &error) {
         std::cerr << error.what() << std::endl;
         return false;

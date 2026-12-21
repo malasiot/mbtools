@@ -68,18 +68,6 @@ bool addOSMLayerLine(SQLite::Connection &con, const std::string &id, const std::
 bool addOSMLayerPolygon(SQLite::Connection &con,  const std::string &id, const std::vector<ring_t> &rings, const LayerConfig &layer);
 bool addOSMLayerPolygonCentroid(SQLite::Connection &con, const std::string &id, const std::vector<ring_t> &rings, const LayerConfig &layer);
 
-/*
-    bool addOSMLayerPoints(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                           const vector<NodeRuleMap > &node_idxs) ;
-
-    bool addOSMLayerLines(OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                          const vector<NodeRuleMap> &way_idxs,
-                          vector<OSM::Way> &chunk_list,
-                          const vector<NodeRuleMap > &rule_map) ;
-
-    bool addOSMLayerPolygons(const OSM::Document &doc, const OSM::Filter::LayerDefinition *layer,
-                             vector<OSM::Polygon> &polygons, const vector<NodeRuleMap > &poly_idxs) ;
-*/
     static string serializeTags(const Dictionary &tags) ;
     static void deserializeTags(const std::string &src, Dictionary &tags) ;
     bool queryTags(const std::string &osm_id, const feature_map_t &feature_map,
