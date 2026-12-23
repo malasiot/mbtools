@@ -175,7 +175,7 @@ void JSONTokenizer::parseIdentifier()   {
 
     while ( pos_ ) {
         char c = *pos_ ;
-        if ( std::isalpha(c) || c == '_' ) {
+        if ( std::isalnum(static_cast<unsigned char>(c)) || c == '_' ) {
             res += c ;
             ++pos_ ;
         }

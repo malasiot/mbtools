@@ -76,7 +76,8 @@ ExpressionPtr Parser::parseEquality() {
 ExpressionPtr Parser::parseRelational() {
     return parseLeftAssociative(&Parser::parseAdditive,
                                 Token::LESS, Token::LESS_OR_EQUAL,
-                                Token::GREATER, Token::GREATER_OR_EQUAL);
+                                Token::GREATER, Token::GREATER_OR_EQUAL,
+                                Token::IN);
 }
 
 ExpressionPtr Parser::parseAdditive() {
@@ -112,25 +113,26 @@ ExpressionPtr Parser::parsePower() {
 }
 
 ExpressionPtr Parser::parsePostfix() {
-    ExpressionPtr expression = parsePrimary();
-    if (!expression) return nullptr;
-
-    while (lexer_.match(Token::LPAREN)) {
-        std::vector<ExpressionPtr> arguments;
-        if (lexer_.peek().type_ != Token::RPAREN) {
-            do {
-                ExpressionPtr argument = parseAssignment();
-                if (!argument) return nullptr;
-                arguments.push_back(std::move(argument));
-            } while (lexer_.match(Token::COMMA));
-        }
-        if (!lexer_.expect(Token::RPAREN)) {
-            reportError(lexer_.peek().begin_, "Expected ')' after argument list");
-        }
-        expression = std::make_unique<CallExpr>(
-            std::move(expression), std::move(arguments));
+    const Token token = lexer_.peek();
+    if (token.type_ != Token::NAME || lexer_.peek(1).type_ != Token::LPAREN) {
+        return parsePrimary();
     }
-    return expression;
+
+    lexer_.next();
+    lexer_.next();
+
+    std::vector<ExpressionPtr> arguments;
+    if (lexer_.peek().type_ != Token::RPAREN) {
+        do {
+            ExpressionPtr argument = parseAssignment();
+            if (!argument) return nullptr;
+            arguments.push_back(std::move(argument));
+        } while (lexer_.match(Token::COMMA));
+    }
+    if (!lexer_.expect(Token::RPAREN)) {
+        reportError(lexer_.peek().begin_, "Expected ')' after argument list");
+    }
+    return std::make_unique<CallExpr>(token.val_.toString(), std::move(arguments));
 }
 
 ExpressionPtr Parser::parsePrimary() {
@@ -160,6 +162,21 @@ ExpressionPtr Parser::parsePrimary() {
     if (token.type_ == Token::NAME) {
         lexer_.next();
         return std::make_unique<IdentifierExpression>(token.val_.toString());
+    }
+
+    if (lexer_.match(Token::LBRACKET)) {
+        std::vector<ExpressionPtr> elements;
+        if (lexer_.peek().type_ != Token::RBRACKET) {
+            do {
+                ExpressionPtr element = parseAssignment();
+                if (!element) return nullptr;
+                elements.push_back(std::move(element));
+            } while (lexer_.match(Token::COMMA));
+        }
+        if (!lexer_.expect(Token::RBRACKET)) {
+            reportError(lexer_.peek().begin_, "Expected ']' after array elements");
+        }
+        return std::make_unique<ArrayExpression>(std::move(elements));
     }
 
     if (lexer_.match(Token::LPAREN)) {

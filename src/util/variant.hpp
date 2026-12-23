@@ -29,7 +29,7 @@ public:
 
     using Object = std::map<std::string, Variant> ;
     using Array = std::vector<Variant> ;
-    using Function = std::function<Variant(const Variant &)> ;
+    using Function = std::function<Variant(Variant)> ;
 
     using signed_integer_t = int64_t ;
     using unsigned_integer_t = uint64_t ;
@@ -443,9 +443,9 @@ public:
         return undefined_value ;
     }
 
-    Variant invoke(const Variant &args) {
+    Variant invoke(Variant args) {
         if ( tag_ != Type::Function ) return undefined() ;
-        else return (data_.f_)(args) ;
+        else return (data_.f_)(std::move(args)) ;
     }
 
 private:

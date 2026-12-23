@@ -256,7 +256,11 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
         if ( it == layer_map.end() ) continue ;
 
         const feature_map_t &feature_map = it->second ;
-        string sql = makeBBoxQuery(layer.name, geom_column_name_, box, 0) ;
+        const double simplification_pixels =
+            cfg.settings.simplificationAtZoom(static_cast<int>(tile.z()));
+        const double tolerance =
+            simplification_pixels * tms::resolution(tile.z());
+        string sql = makeBBoxQuery(layer.name, geom_column_name_, box, tolerance) ;
 
 
          try {

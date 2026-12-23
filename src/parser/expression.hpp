@@ -36,6 +36,15 @@ struct LiteralExpression : Expression {
     Variant eval(EvalContext &ctx) const override;
 };
 
+struct ArrayExpression : Expression {
+    using Expression::eval;
+    std::vector<ExpressionPtr> elements_;
+
+    explicit ArrayExpression(std::vector<ExpressionPtr> elements)
+        : elements_(std::move(elements)) {}
+    Variant eval(EvalContext &ctx) const override;
+};
+
 struct IdentifierExpression : Expression {
   
     std::string name_;
@@ -88,12 +97,12 @@ struct TernaryExpression : Expression {
     Variant eval(EvalContext &ctx) const override;
 };
 
-// Postfix call / indexing: fn(a, b), arr[i], obj.field
+// Function call: fn(a, b)
 struct CallExpr : Expression {
     using Expression::eval;
-    ExpressionPtr callee_;
+    std::string name_;
     std::vector<ExpressionPtr> args_;
-    CallExpr(ExpressionPtr c, std::vector<ExpressionPtr> a)
-        : callee_(std::move(c)), args_(std::move(a)) {}
+    CallExpr(std::string name, std::vector<ExpressionPtr> args)
+        : name_(std::move(name)), args_(std::move(args)) {}
     Variant eval(EvalContext &ctx) const override;
 };

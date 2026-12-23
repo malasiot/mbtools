@@ -39,8 +39,10 @@
     
 struct Token {
     enum Type { STRING, 
-        FLOAT, INTEGER, BOOLEAN, NAME, LPAREN, RPAREN, PLUS, MINUS, DIV, MOD, MULT, ASSIGN, EQUALS, NOT_EQUALS, LESS, GREATER, LESS_OR_EQUAL, GREATER_OR_EQUAL,
-                    END, ERROR, AT, NOT, POWER, AND, OR, COMMA, QUESTION, COLON, TILDE } ;
+        FLOAT, INTEGER, BOOLEAN, NAME, LPAREN, RPAREN, LBRACKET, RBRACKET,
+        PLUS, MINUS, DIV, MOD, MULT, ASSIGN, EQUALS, NOT_EQUALS, LESS, GREATER,
+        LESS_OR_EQUAL, GREATER_OR_EQUAL, END, ERROR, AT, NOT, POWER, AND, OR,
+        IN, COMMA, QUESTION, COLON, TILDE } ;
 
     Token(Type type, Cursor start, Cursor end, const Variant &v = {}):
         type_(type), begin_(start), end_(end), val_(v) {}

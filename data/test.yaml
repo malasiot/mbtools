@@ -9,27 +9,13 @@ layers:
     geometry_types: ["LineString"]
     rules:
       - id: "major_highways"
-        filter:
-          all:
-            - key: "highway"
-              in: ["motorway", "trunk", "primary"]
+        filter: "highway in ['motorway', 'trunk', 'primary']"
         action:
-          # Geometry appears from z4 to z14 (computed automatically from tag zoom bounds, or set explicitly)
           geometry_transform: ""
-          output_tags:
-            - key: "highway"
-              rename: "class"
-              min_zoom: 4
-              max_zoom: 14
-            - key: "ref"
-              min_zoom: 8
-              max_zoom: 14
-            - key: "name"
-              min_zoom: 11
-              max_zoom: 14
-            - key: "name:*"
-              min_zoom: 11
-              max_zoom: 14
-            - key: "oneway"
-              min_zoom: 13
-              max_zoom: 14
+          min_zoom: 4
+          max_zoom: 14
+          tags:
+            - "class = highway"
+            - "ref"
+            - "name"
+            - "oneway"

@@ -1,6 +1,23 @@
 {
     "tasks": [
         {
+            "label": "Build osm2mbtiles",
+            "type": "process",
+            "command": "cmake",
+            "args": [
+                "--build",
+                "${workspaceFolder}/build",
+                "--target",
+                "osm2mbtiles"
+            ],
+            "options": {
+                "cwd": "${workspaceFolder}"
+            },
+            "problemMatcher": [
+                "$gcc"
+            ]
+        },
+        {
             "label": "Build test_parser",
             "type": "process",
             "command": "cmake",

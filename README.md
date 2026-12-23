@@ -31,6 +31,11 @@ Defines global defaults inherited by layers and rules when omitted.
 | `max_zoom` | `integer` | `14` | Global maximum zoom level for tile generation and tag inheritance. |
 | `tile_format` | `string` | `"mvt"` | Output tile format identifier (e.g., `"mvt"`). |
 | `buffer` | `integer` | `64` | Tile edge buffer size in pixels to prevent geometry/label clipping across tile boundaries. |
+| `simplification` | `object` | `{ default: 0 }` | Geometry simplification tolerance in pixels. `zN` values apply from zoom N up to the next configured zoom key; `default` applies below the first `zN`. |
+
+```yaml
+simplification: { default: 3.0, z6: 1.0, z13: 0.5 }
+```
 
 ---
 
@@ -48,52 +53,27 @@ A sequence of layer objects. Each object maps to a named layer inside the genera
 
 ## 4. `rules`
 
-Each entry inside a layer's `rules` list pairs a boolean tag `filter` with an output `action`.
+Each entry inside a layer's `rules` list pairs a filter expression with an output `action`.
 
 | Field | Type | Required | Description |
 | :--- | :--- | :--- | :--- |
 | `id` | `string` | No | Human-readable identifier for debugging and error reporting. |
-| `filter` | `FilterNode` | **Yes** | Recursive boolean expression tree evaluated against an OSM feature's tags. |
+| `filter` | `string` | **Yes** | Boolean expression evaluated against an OSM feature's tags and type. |
 | `action` | `Action` | **Yes** | Defines geometry transformations and which tags to emit at each zoom level. |
 
 ---
 
-## 5. `filter` (Boolean AST)
+## 5. `filter` expressions
 
-A `FilterNode` is either a **Logical Group** (for nesting) or a **Leaf Condition** (matching a tag key and value).
+Filters use the expression parser's boolean and comparison operators. The `in` operator checks whether a value matches any expression in a bracketed list. A tag key such as `highway` resolves to that tag's value, `~highway` tests whether it exists, and `osm_type` is one of `node`, `way`, `polygon`, `relation`, or `area`. The legacy `@key` and `@(expression)` tag syntax remains supported.
 
-### A. Logical Group Operators
+The expression functions include `num(value)` to cast a value to a number. Filters also provide `matches(value, regex)` and `has_matching_key(regex)`; regular expressions use full-string matching.
 
-A logical group node contains exactly one of the following keys mapped to a list of child `FilterNode` objects:
-
-| Operator | Behavior |
-| :--- | :--- |
-| `all` | Logical **AND**. Evaluates to `true` only if **every** child node matches. |
-| `any` | Logical **OR**. Evaluates to `true` if **at least one** child node matches. |
-| `none` | Logical **NOR / NOT**. Evaluates to `true` only if **no** child nodes match. |
-
-### B. Leaf Condition Nodes
-
-A leaf node specifies a target key (via `key` or `match_key`) and exactly one value comparison operator.
-
-#### Key Matchers (Choose One)
-
-| Field | Type | Description |
-| :--- | :--- | :--- |
-| `osm_type` | `string` or `list<string>` | one of "way", "node", "relation", "area" |
-| `key` | `string` | Exact OSM tag key match (fast $O(1)$ hash lookup). |
-| `match_key` | `string` | Regular expression matched against all tag keys on the feature (e.g., `"^seamark:.*"`). |
-
-#### Value Comparison Operators (Choose One)
-
-| Operator | Value Type | Behavior |
-| :--- | :--- | :--- |
-| `equals` | `string` | `true` if key exists and its value equals the string. |
-| `not_equals` | `string` | `true` if key is missing **or** its value does not equal the string. |
-| `in` | `list<string>` | `true` if key exists and its value is in the list. |
-| `not_in` | `list<string>` | `true` if key is missing **or** its value is not in the list. |
-| `exists` | `boolean` | `true` if key presence matches the boolean (`true` = key must exist, `false` = key must not exist). |
-| `regex` | `string` | `true` if key exists and its value matches the regular expression. |
+```yaml
+filter: "highway in ['motorway', 'trunk']"
+filter: "~bridge && bridge != 'no'"
+filter: "osm_type == 'way' && has_matching_key('^seamark:.*')"
+```
 
 ---
 
@@ -104,35 +84,21 @@ Defines how a matched OSM feature is transformed and which tags are written to t
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `geometry_transform` | `string` | `""` | Optional geometry conversion applied before clipping (e.g., `"centroid"` to turn polygons into label points). |
-| `min_zoom` | `integer` | *Auto* | Explicit minimum zoom override for emitting the geometry. If omitted, automatically derived from the lowest `min_zoom` in `output_tags`. |
-| `max_zoom` | `integer` | *Auto* | Explicit maximum zoom override for emitting the geometry. If omitted, automatically derived from the highest `max_zoom` in `output_tags`. |
-| `output_tags` | `list<TagSpec>` | `[]` | List of OSM tags to extract and attach as MVT feature properties. |
+| `min_zoom` | `integer` | `settings.min_zoom` | Minimum zoom for emitting the geometry and tags. |
+| `max_zoom` | `integer` | `settings.max_zoom` | Maximum zoom for emitting the geometry and tags. |
+| `tags` | `list<string>` | `[]` | Tag keys to copy or assignment expressions that compute output tag values. |
 
-### `output_tags` Entry Formats
+### `action.tags` Entries
 
-Each item in `output_tags` can be written in **shorthand** or **object** form:
+Each item is either a source tag key to copy or an assignment of the form `key = expression`.
 
-1. **String Shorthand:** `- "name"`
-   * Copies the tag as-is using `settings.min_zoom` through `settings.max_zoom`.
-   * Supports trailing prefix wildcards (`*`), e.g., `- "name:*"` or `- "addr:*"`.
-
-2. **Object Form:**
-
-| Field | Type | Required | Default | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `key` | `string` | **Yes** | — | OSM tag key to copy, or a prefix wildcard ending in `*` (e.g., `"name:*"`). |
-| `rename` | `string` | No | `""` | Renames the key in the output MVT feature (ignored if `key` uses a `*` wildcard). |
-| `min_zoom` | `integer` | No | `settings.min_zoom` | First zoom level at which this tag is included. |
-| `max_zoom` | `integer` | No | `settings.max_zoom` | Last zoom level at which this tag is included. |
-
-Tag values may contain ExprTk expressions wrapped in `@{...}`. The expression must produce a string; numeric-only expressions and `switch` statements as the result are not supported. Use string-valued ternaries for branching. `tag('key')` returns the source tag as a string, `num('key')` reads a numeric source tag for calculations and conditions, and `has('key')` tests whether a source tag exists. A missing `tag()` or `num()` lookup is an error unless the expression checks it with `has()`.
+Expressions use the same syntax as filters: identifiers read source tags, `~key` tests for presence, and registered functions such as `upper()` and `concat()` may be used.
 
 ```yaml
 tags:
-  - key: "road_label"
-    value: "@{has('name') ? tag('name') + ' road' : 'unnamed'}"
-  - key: "height_class"
-    value: "@{has('height') ? (num('height') > 10 ? 'tall' : 'short') : 'unknown'}"
+  - "name"
+  - "class = highway"
+  - "road_label = ~name ? upper(name) + ' road' : 'unnamed'"
 ```
 
 ---
@@ -151,45 +117,26 @@ layers:
     geometry_types: ["LineString"]
     rules:
       - id: "major_roads"
-        filter:
-          all:
-            - key: "highway"
-              in: ["motorway", "trunk", "primary"]
-            - none:
-                - key: "access"
-                  in: ["private", "no"]
+        filter: "(highway == 'motorway' || highway == 'trunk' || highway == 'primary') && (!~access || (access != 'private' && access != 'no'))"
         action:
-          # Geometry automatically active from z4 (lowest tag) to z14 (highest tag)
-          output_tags:
-            - key: "highway"
-              rename: "class"
-              min_zoom: 4
-              max_zoom: 14
-            - key: "ref"
-              min_zoom: 8
-            - key: "name"
-              min_zoom: 11
-            - key: "name:*"      # Retains all multilingual name tags from z11+
-              min_zoom: 11
-            - "oneway"           # Shorthand: active from global min_zoom (0) to max_zoom (14)
+          min_zoom: 4
+          max_zoom: 14
+          tags:
+            - "class = highway"
+            - "ref"
+            - "name"
+            - "oneway"
 
   - name: "poi"
     geometry_types: ["Point", "Polygon"]
     rules:
       - id: "parks_and_seamarks"
-        filter:
-          any:
-            - key: "leisure"
-              equals: "park"
-            - key_regex: "^seamark:.*"
-              exists: true
+        filter: "leisure == 'park' || has_matching_key('^seamark:.*')"
         action:
           geometry_transform: "centroid"
-          output_tags:
-            - key: "name"
-              min_zoom: 12
-            - key: "seamark:*"
-              min_zoom: 10
+          min_zoom: 10
+          tags:
+            - "name"
 ```
 
 Run the converter with one YAML config:

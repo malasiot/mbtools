@@ -89,13 +89,17 @@ int main(int argc, char *argv[])
     }
 
     layer_map_t layer_map ;
-    gfile.processOsmFiles(osmFiles, config, layer_map) ;
+    if (!gfile.processOsmFiles(osmFiles, config, layer_map)) {
+        return 1;
+    }
     //gfile.generateMBTiles(tileSet, config, layer_map) ;
-    gfile.generatePMTiles(tileSet, config, layer_map) ;
+    if (!gfile.generatePMTiles(tileSet, config, layer_map)) {
+        return 1;
+    }
 
 
 //    std::filesystem::remove(mapFile) ;
 
-    return 1 ;
+    return 0;
 
 }

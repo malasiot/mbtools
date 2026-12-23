@@ -1,5 +1,6 @@
 #include "expression.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -44,6 +45,9 @@ int64_t toInteger(const Variant &value) {
         value.toUnsignedInteger() <=
             static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
         return static_cast<int64_t>(value.toUnsignedInteger());
+    }
+    else if ( value.type() == Variant::Type::Float ) {
+        return static_cast<int64_t>(std::round(value.toFloat()));
     }
     throw std::runtime_error("operator requires signed integer operands");
 }
@@ -219,6 +223,15 @@ Variant LiteralExpression::eval(EvalContext &) const {
     return value_;
 }
 
+Variant ArrayExpression::eval(EvalContext &ctx) const {
+    Variant::Array values;
+    values.reserve(elements_.size());
+    for (const auto &element : elements_) {
+        values.push_back(element->eval(ctx));
+    }
+    return Variant(std::move(values));
+}
+
 Variant IdentifierExpression::eval(EvalContext &ctx) const {
     const auto it = ctx.identifiers_.find(name_);
     return it == ctx.identifiers_.end() ? Variant{} : it->second;
@@ -301,6 +314,14 @@ Variant BinaryExpression::eval(EvalContext &ctx) const {
         return Variant(lessThan(right, left));
     case Token::GREATER_OR_EQUAL:
         return Variant(lessThanOrEqual(right, left));
+    case Token::IN:
+        if (!right.isArray()) {
+            throw std::runtime_error("'in' requires an array on the right side");
+        }
+        return Variant(std::any_of(right.begin(), right.end(),
+            [&left](const Variant &element) {
+                return equalValues(left, element);
+            }));
     case Token::PLUS:
     case Token::MINUS:
     case Token::MULT:
@@ -320,9 +341,10 @@ Variant TernaryExpression::eval(EvalContext &ctx) const {
 }
 
 Variant CallExpr::eval(EvalContext &ctx) const {
-    Variant callee = callee_->eval(ctx);
-    if (callee.type() != Variant::Type::Function) {
-        throw std::runtime_error("expression is not callable");
+    const auto function = ctx.identifiers_.find(name_);
+    if (function == ctx.identifiers_.end() ||
+        function->second.type() != Variant::Type::Function) {
+        throw std::runtime_error("unknown function: " + name_);
     }
 
     Variant::Array arguments;
@@ -330,5 +352,5 @@ Variant CallExpr::eval(EvalContext &ctx) const {
     for (const auto &argument : args_) {
         arguments.push_back(argument->eval(ctx));
     }
-    return callee.invoke(Variant(std::move(arguments)));
+    return function->second.invoke(Variant(std::move(arguments)));
 }

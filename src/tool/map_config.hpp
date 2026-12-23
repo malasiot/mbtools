@@ -1,12 +1,11 @@
 #pragma once
 #include "geom_helpers.hpp"
 #include "variant.hpp"
+#include "parser/expression.hpp"
 
 #include <string>
 #include <vector>
-#include <unordered_set>
-#include <variant>
-#include <regex>
+#include <map>
 #include <utility>
 #include <optional>
 #include <memory>
@@ -14,17 +13,8 @@
 #include "dictionary.hpp"
 
 // ==========================================
-// 1. Filter AST (Abstract Syntax Tree)
+// 1. Filter expression
 // ==========================================
-
-enum class FilterOp {
-    Equals,
-    NotEquals,
-    In,
-    NotIn,
-    Exists,
-    Regex
-};
 
 enum class OsmObjectType {
     Node,
@@ -34,35 +24,9 @@ enum class OsmObjectType {
     Area
 };
 
-struct OsmTypeCondition {
-    std::unordered_set<OsmObjectType> allowed_types;
-    bool negate = false; // Supports `osm_type_not_in` if needed
-
-    bool evaluate(OsmObjectType obj_type) const;
-};
-
-
-struct TagCondition {
-    std::variant<std::string, std::regex> key;
-
-    FilterOp op = FilterOp::Exists;
-    std::variant<bool, std::string, std::unordered_set<std::string>, std::regex> value = false;
-
-    bool matchValue(const std::string& val) const;
-    bool evaluate(const Dictionary& tags) const;
-};
-
-enum class LogicOp { All, Any, None };
-
-struct LogicCondition {
-    LogicOp op;
-    std::vector<struct FilterNode> children;
-};
-
 struct FilterNode {
-    std::variant<TagCondition, OsmTypeCondition, LogicCondition> node;
-
-     bool evaluate(const Dictionary& tags, OsmObjectType obj_type) const;
+    ExpressionPtr expression;
+    bool evaluate(const EvalContext &context) const;
 };
 
 
@@ -71,24 +35,14 @@ struct FilterNode {
 // 2. Output Tag, Action, Rule, Layer & Settings
 // ==========================================
 
-using value_t = std::variant<Variant, struct ValueExpression> ;
-
-struct ValueExpression {
-    std::string op; 
-    std::vector<value_t> args;
-};
-
 struct OutputTagRule {
-    std::string key;      
-    std::optional<value_t> value;  
-
-    int min_zoom = 0;
-    int max_zoom = 14;
+    std::string key;
+    ExpressionPtr expression;
 };
 
 struct RuleAction {
-    int min_zoom = 14;      // Auto-derived from min of output_tags (or overridden)
-    int max_zoom = 0;       // Auto-derived from max of output_tags (or overridden)
+    int min_zoom = 0;
+    int max_zoom = 14;
 
     std::vector<OutputTagRule> output_tags;
 };
@@ -138,6 +92,10 @@ public:
         std::string attribution;
         std::optional<BBox> bbox;
         std::vector<std::string> languages; // For name tag generation
+        double default_simplification = 0.0;
+        std::map<int, double> simplification_by_zoom;
+
+        double simplificationAtZoom(int zoom) const;
     };
 
     GlobalSettings settings;
@@ -154,6 +112,4 @@ private:
     static LayerRule parseRule(const Variant& node, const GlobalSettings& defaults);
     static FilterNode parseFilterNode(const Variant& node);
     static RuleAction parseAction(const Variant& node, const GlobalSettings& defaults);
-    static Variant evaluateValueExpression(const value_t &value_expr, const Dictionary &osm_tags, int zoom);
-    static void parseValueExpression(const Variant& node, ValueExpression& expr);
 };

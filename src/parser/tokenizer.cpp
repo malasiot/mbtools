@@ -10,6 +10,10 @@ std::string Token::toString() const {
             return "(";
         case Token::RPAREN: 
             return ")";
+        case Token::LBRACKET:
+            return "[";
+        case Token::RBRACKET:
+            return "]";
         case Token::ASSIGN:
             return "=";
         case Token::PLUS:
@@ -40,6 +44,8 @@ std::string Token::toString() const {
             return "&&";
         case Token::OR:
             return "||";
+        case Token::IN:
+            return "in";
         case Token::COMMA:
             return ",";
         case Token::QUESTION:
@@ -181,6 +187,7 @@ Token Tokenizer::scanName(char c, const Cursor &start) {
     }
     if (name == "true") return Token(Token::BOOLEAN, start, cursor_, true);
     if (name == "false") return Token(Token::BOOLEAN, start, cursor_, false);
+    if (name == "in") return Token(Token::IN, start, cursor_);
     if ( name.empty() ) return Token(Token::ERROR, start, cursor_) ;
     else return Token(Token::NAME, start, cursor_, name);
 }
@@ -339,6 +346,8 @@ Token Tokenizer::scan() {
     switch (c) {
         case '(': return Token(Token::LPAREN, start, cursor_);
         case ')': return Token(Token::RPAREN, start, cursor_);
+        case '[': return Token(Token::LBRACKET, start, cursor_);
+        case ']': return Token(Token::RBRACKET, start, cursor_);
         case '+': return Token(Token::PLUS, start, cursor_);
         case '-': return Token(Token::MINUS, start, cursor_);
         case '*': return Token(Token::MULT, start, cursor_);
