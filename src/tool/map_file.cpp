@@ -262,7 +262,6 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
             simplification_pixels * tms::resolution(tile.z());
         string sql = makeBBoxQuery(layer.name, geom_column_name_, box, tolerance) ;
 
-
          try {
 
             SQLite::Query q(con, sql) ;
@@ -272,7 +271,7 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
             if ( !res ) continue ;
 
             tile.beginLayer(layer.name) ;
-            has_data = true ;
+        
 
             while ( res )
             {
@@ -284,6 +283,7 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
 
                 Dictionary attr ;
                 if (queryTags(osm_id, feature_map, cfg, tile.z(), attr)) {
+                    has_data = true ;
                     tile.encodeFeatures(geom, attr);
                 }
                 gaiaFreeGeomColl(geom);
@@ -299,72 +299,6 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
             return false ;
         }
     }
-
-
-    #if 0
-
-    bool has_data = false ;
-
-    for ( const LayerConfig &layer: cfg.layers ) {
-
-        if ( !hasLayer( layer.name) ) continue ;
-
-        bool zoom_matches = false ;
-        double stol = 0 ;
-
-        for( auto iv: layer.zr_.intervals_) {
-            if ( ( iv.min_zoom_ == -1 && tile.z() <= iv.max_zoom_ ) ||
-                 ( iv.max_zoom_ == -1 && tile.z() >= iv.min_zoom_ ) ||
-                 ( tile.z() >= iv.min_zoom_ && tile.z() <= iv.max_zoom_ ) ) {
-                zoom_matches = true ;
-                stol = iv.simplify_threshold_ ;
-            }
-        }
-
-        if ( !zoom_matches ) continue ; // layer zoom range does not match
-
-
-        string sql = makeBBoxQuery(layer.name_, geom_column_name_,  box, stol) ;
-
-        try {
-
-            SQLite::Query q(con, sql) ;
-
-            SQLite::QueryResult res = q.exec() ;
-
-            if ( !res ) continue ;
-
-            tile.beginLayer(layer.name_) ;
-            has_data = true ;
-
-            while ( res )
-            {
-                int buf_size ;
-                const char *data = res.getBlob("_geom_", buf_size) ;
-
-                gaiaGeomCollPtr geom = gaiaFromSpatiaLiteBlobWkb ((const unsigned char *)data, buf_size);
-                string tags = res.get<string>("tags") ;
-
-                Dictionary attr ;
-
-                deserializeTags(tags, attr) ;
-                tile.encodeFeatures(geom, attr) ;
-
-                res.next() ;
-            }
-
-            tile.endLayer() ;
-        }
-        catch ( SQLite::Exception &e )
-        {
-            cout << e.what() << endl ;
-            return false ;
-        }
-
-
-    }
-
-    #endif
 
     return has_data ;
 }

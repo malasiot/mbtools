@@ -9,7 +9,7 @@
 #include <charconv>
 #include <cmath>
 
-#include "functions.hpp"
+#include "parser/functions.hpp"
 #include "util/config.hpp"
 #include "parser/parser.hpp"
 

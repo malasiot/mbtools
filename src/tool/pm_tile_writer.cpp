@@ -273,6 +273,8 @@ bool PMTilesWriter::writeTiles(const MapFile &map, const layer_map_t &layer_map,
                 if (!map.queryTile(cfg, layer_map, tile))
                     continue;
 
+                std::cout << zoom << '/' << x << '/' << y << std::endl ;
+
                 const std::string data = tile.toString();
                 if (data.size() > std::numeric_limits<uint32_t>::max() ||
                     std::fwrite(data.data(), 1, data.size(), tile_file.get()) != data.size()) {

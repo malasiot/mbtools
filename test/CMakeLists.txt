@@ -24,7 +24,7 @@ ADD_TEST(NAME test_parser COMMAND test_parser)
 ADD_EXECUTABLE(test_map_config
 	test_map_config.cpp
 	${CMAKE_SOURCE_DIR}/src/tool/map_config.cpp
-	${CMAKE_SOURCE_DIR}/src/tool/functions.cpp
+	${CMAKE_SOURCE_DIR}/src/parser/functions.cpp
 	${CMAKE_SOURCE_DIR}/src/parser/tokenizer.cpp
 	${CMAKE_SOURCE_DIR}/src/parser/parser.cpp
 	${CMAKE_SOURCE_DIR}/src/parser/expression.cpp

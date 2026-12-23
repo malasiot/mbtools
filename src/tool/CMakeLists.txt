@@ -6,7 +6,6 @@ SET ( OSM2MBTILES_SOURCES
 	osm2mbtiles.cpp
 	
 	map_config.cpp
-	functions.cpp
 	
 	osm_polygon.cpp
 	osm_pbf_reader.cpp
@@ -30,13 +29,13 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/parser/tokenizer.cpp
 	${SRC_ROOT}/parser/parser.cpp
 	${SRC_ROOT}/parser/expression.cpp
+	${SRC_ROOT}/parser/functions.cpp
 
 	vector_tile_writer.hpp
 	mb_tile_writer.hpp
 	pm_tile_writer.hpp
 
 	map_config.hpp
-	functions.hpp
 	osm_document.hpp
 	feature_collection.hpp
 	shp_reader.hpp
@@ -56,6 +55,7 @@ SET ( OSM2MBTILES_SOURCES
 	${SRC_ROOT}/parser/tokenizer.hpp
 	${SRC_ROOT}/parser/parser.hpp
 	${SRC_ROOT}/parser/expression.hpp
+	${SRC_ROOT}/parser/functions.hpp
 )
 
 PROTOBUF_GENERATE_CPP(OSM_PROTO_SOURCES OSM_PROTO_HEADERS ${SRC_ROOT}/protobuf/osmformat.proto ${SRC_ROOT}/protobuf/fileformat.proto)

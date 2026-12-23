@@ -10,6 +10,8 @@
 #include <string>
 #include <cassert>
 #include <type_traits>
+#include <iterator>
+#include <cstddef>
 
 //#include <cvx/misc/strings.hpp>
 #include "json_reader.hpp"
@@ -334,6 +336,12 @@ public:
 
     class iterator {
     public:
+        using iterator_category = std::bidirectional_iterator_tag;
+        using value_type = Variant;
+        using difference_type = std::ptrdiff_t;
+        using pointer = const Variant *;
+        using reference = const Variant &;
+
         iterator(const Variant &obj, bool set_to_begin = false): obj_(obj) {
             if ( obj.isObject() ) o_it_ = ( set_to_begin ) ? obj_.data_.o_.begin() : obj_.data_.o_.end();
             else if ( obj.isArray() ) a_it_ = ( set_to_begin ) ? obj_.data_.a_.begin() : obj_.data_.a_.end();
