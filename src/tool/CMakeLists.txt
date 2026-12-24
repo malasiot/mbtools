@@ -1,6 +1,7 @@
 SET ( OSM2MBTILES_SOURCES
 	mb_tile_writer.cpp
 	pm_tile_writer.cpp
+	pmtiles_directory.cpp
 	vector_tile_writer.cpp
 
 	osm2mbtiles.cpp
@@ -34,6 +35,7 @@ SET ( OSM2MBTILES_SOURCES
 	vector_tile_writer.hpp
 	mb_tile_writer.hpp
 	pm_tile_writer.hpp
+	pmtiles_directory.hpp
 
 	map_config.hpp
 	osm_document.hpp

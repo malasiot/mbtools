@@ -165,12 +165,27 @@ string MapFile::insertFeatureSQL(const string &layerName, const string &geomCmd 
 
 
 static string makeBBoxQuery(const std::string &tableName, const std::string &geomColumn,
-                            const BBox &bbox, double tol)
+                            const BBox &bbox_tile, const BBox &bbox_map, double tol)
 {
     stringstream sql ;
 
     sql.precision(16) ;
 
+    sql << "WITH target_area AS ( SELECT ST_Intersection(" ;
+    sql << "BuildMbr(" << bbox_tile.minx_ << ',' << bbox_tile.miny_ << ',' << bbox_tile.maxx_ << ',' << bbox_tile.maxy_ << "," << bbox_tile.srid_ << "), " ;
+    sql << "BuildMbr(" << bbox_map.minx_ << ',' << bbox_map.miny_ << ',' << bbox_map.maxx_ << ',' << bbox_map.maxy_ << "," << bbox_map.srid_ << ") ";
+    sql << ") AS geom) ";
+    sql << "SELECT t.osm_id, ST_Intersection(";
+    if ( tol != 0.0 ) {
+        sql << "SimplifyPreserveTopology(t.geom, " << tol << ")" ;
+    }
+    else
+        sql << "t.geom" ;
+    sql << ", a.geom) AS _geom_ FROM " << tableName << " AS t, target_area AS a " ;
+    sql << "WHERE _geom_ IS NOT NULL AND ST_Intersects(t.geom, a.geom) = 1 AND t.ROWID IN ( " ;
+    sql << "SELECT ROWID FROM SpatialIndex WHERE f_table_name = '" << tableName << "' AND f_geometry_column = '" << geomColumn << "' ";
+    sql << "AND search_frame = a.geom )" ;
+/*
     sql << "SELECT osm_id," ;
 
     if ( tol != 0.0 ) {
@@ -192,7 +207,7 @@ static string makeBBoxQuery(const std::string &tableName, const std::string &geo
 
     sql << "__table__.ROWID IN ( SELECT ROWID FROM SpatialIndex WHERE f_table_name='" << tableName << "' AND search_frame = BuildMBR(" ;
     sql << bbox.minx_ << ',' << bbox.miny_ << ',' << bbox.maxx_ << ',' << bbox.maxy_ << "," << bbox.srid_ << ")) AND _geom_ NOT NULL" ;
-
+*/
     return sql.str() ;
 }
 
@@ -260,7 +275,7 @@ bool MapFile::queryTile(const MapConfig &cfg, const layer_map_t &layer_map, Vect
             cfg.settings.simplificationAtZoom(static_cast<int>(tile.z()));
         const double tolerance =
             simplification_pixels * tms::resolution(tile.z());
-        string sql = makeBBoxQuery(layer.name, geom_column_name_, box, tolerance) ;
+        string sql = makeBBoxQuery(layer.name, geom_column_name_, box, cfg.settings.bbox.value(), tolerance) ;
 
          try {
 
