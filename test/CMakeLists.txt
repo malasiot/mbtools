@@ -48,3 +48,37 @@ TARGET_COMPILE_DEFINITIONS(test_map_config PRIVATE
 )
 
 ADD_TEST(NAME test_map_config COMMAND test_map_config)
+
+protobuf_generate_cpp(TEST_VECTOR_TILE_PROTO_SOURCES
+	TEST_VECTOR_TILE_PROTO_HEADERS
+	${CMAKE_SOURCE_DIR}/src/protobuf/vector_tile.proto
+)
+
+ADD_EXECUTABLE(test_tile_compression
+	test_tile_compression.cpp
+	${CMAKE_SOURCE_DIR}/src/tool/vector_tile_writer.cpp
+	${CMAKE_SOURCE_DIR}/src/tool/geom_helpers.cpp
+	${CMAKE_SOURCE_DIR}/src/util/dictionary.cpp
+	${TEST_VECTOR_TILE_PROTO_SOURCES}
+	${TEST_VECTOR_TILE_PROTO_HEADERS}
+)
+
+TARGET_INCLUDE_DIRECTORIES(test_tile_compression PRIVATE
+	${CMAKE_SOURCE_DIR}/src
+	${CMAKE_SOURCE_DIR}/src/tool
+	${CMAKE_SOURCE_DIR}/src/util
+	${CMAKE_BINARY_DIR}/src
+	${CMAKE_CURRENT_BINARY_DIR}
+	${SPATIALITE_INCLUDE_DIR}
+	${SQLITE3_INCLUDE_DIR}
+)
+
+TARGET_LINK_LIBRARIES(test_tile_compression
+	${PROTOBUF_TARGET}
+	${ZLIB_LIBRARIES}
+	${SQLITE3_LIBRARY}
+	${SPATIALITE_LIBRARY}
+)
+TARGET_COMPILE_FEATURES(test_tile_compression PRIVATE cxx_std_17)
+
+ADD_TEST(NAME test_tile_compression COMMAND test_tile_compression)

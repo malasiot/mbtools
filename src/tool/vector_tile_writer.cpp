@@ -3,6 +3,7 @@
 #include <google/protobuf/io/zero_copy_stream_impl_lite.h>
 #include <google/protobuf/io/gzip_stream.h>
 #include <iostream>
+#include <stdexcept>
 
 using namespace std ;
 
@@ -72,13 +73,20 @@ string VectorTileWriter::toString(bool compress)
 {
     string res ;
     if ( !compress ) {
-        tile_msg_.SerializeToString(&res) ;
+        if (!tile_msg_.SerializeToString(&res)) {
+            throw std::runtime_error("Unable to serialize vector tile.");
+        }
         return res ;
     }
     else {
         ::google::protobuf::io::StringOutputStream compressedStream(&res);
         ::google::protobuf::io::GzipOutputStream compressingStream(&compressedStream);
-        tile_msg_.SerializeToZeroCopyStream(&compressingStream);
+        if (!tile_msg_.SerializeToZeroCopyStream(&compressingStream)) {
+            throw std::runtime_error("Unable to serialize vector tile.");
+        }
+        if (!compressingStream.Close()) {
+            throw std::runtime_error("Unable to gzip-compress vector tile.");
+        }
         return res ;
     }
 }

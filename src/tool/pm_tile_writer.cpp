@@ -1,4 +1,5 @@
 #include "pm_tile_writer.hpp"
+#include "pmtiles_directory.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,21 +27,6 @@ constexpr uint64_t header_size = 127;
 constexpr uint8_t no_compression = 1;
 constexpr uint8_t gzip_compression = 2;
 constexpr uint8_t mvt_tile_type = 1;
-
-struct DirectoryEntry {
-    uint64_t tile_id;
-    uint64_t offset;
-    uint32_t length;
-};
-
-void appendVarint(std::vector<uint8_t> &output, uint64_t value)
-{
-    while (value >= 0x80) {
-        output.push_back(static_cast<uint8_t>(value) | 0x80);
-        value >>= 7;
-    }
-    output.push_back(static_cast<uint8_t>(value));
-}
 
 template<typename T>
 void appendLittleEndian(std::vector<uint8_t> &output, T value)
@@ -80,32 +66,6 @@ uint64_t zxyToTileId(uint32_t x, uint32_t y, uint32_t zoom)
 {
     const uint64_t zoom_offset = ((uint64_t{1} << (2 * zoom)) - 1) / 3;
     return zoom_offset + hilbertIndex(x, y, zoom);
-}
-
-std::vector<uint8_t> serializeDirectory(const std::vector<DirectoryEntry> &entries)
-{
-    std::vector<uint8_t> result;
-    appendVarint(result, entries.size());
-
-    uint64_t previous_tile_id = 0;
-    for (const auto &entry : entries) {
-        appendVarint(result, entry.tile_id - previous_tile_id);
-        previous_tile_id = entry.tile_id;
-    }
-    for (size_t i = 0; i < entries.size(); ++i)
-        appendVarint(result, 1);
-    for (const auto &entry : entries)
-        appendVarint(result, entry.length);
-    uint64_t previous_offset = 0;
-    uint32_t previous_length = 0;
-    for (const auto &entry : entries) {
-        const bool contiguous = entry.offset == previous_offset + previous_length;
-        appendVarint(result, contiguous ? 0 : entry.offset + 1);
-        previous_offset = entry.offset;
-        previous_length = entry.length;
-    }
-
-    return result;
 }
 
 std::string jsonString(const std::string &value)
@@ -257,7 +217,7 @@ bool PMTilesWriter::writeTiles(const MapFile &map, const layer_map_t &layer_map,
         return false;
     }
 
-    std::vector<DirectoryEntry> entries;
+    std::vector<pmtiles_detail::DirectoryEntry> entries;
     uint64_t tile_data_bytes = 0;
     const auto &bbox = *cfg.settings.bbox;
 
@@ -275,7 +235,7 @@ bool PMTilesWriter::writeTiles(const MapFile &map, const layer_map_t &layer_map,
 
                 std::cout << zoom << '/' << x << '/' << y << std::endl ;
 
-                const std::string data = tile.toString();
+                const std::string data = tile.toString(true);
                 if (data.size() > std::numeric_limits<uint32_t>::max() ||
                     std::fwrite(data.data(), 1, data.size(), tile_file.get()) != data.size()) {
                     std::cerr << "Unable to write PMTiles tile data." << std::endl;
@@ -292,11 +252,13 @@ bool PMTilesWriter::writeTiles(const MapFile &map, const layer_map_t &layer_map,
     }
 
     std::sort(entries.begin(), entries.end(),
-              [](const DirectoryEntry &a, const DirectoryEntry &b) {
+              [](const pmtiles_detail::DirectoryEntry &a,
+                 const pmtiles_detail::DirectoryEntry &b) {
                   return a.tile_id < b.tile_id;
               });
 
-    const std::vector<uint8_t> directory = serializeDirectory(entries);
+    const std::vector<uint8_t> directory =
+        pmtiles_detail::serializeDirectory(entries);
     const GeographicBounds geographic_bounds = toGeographicBounds(bbox);
     const std::string metadata = serializeMetadata(cfg, geographic_bounds);
     const uint64_t metadata_offset = header_size + directory.size();
